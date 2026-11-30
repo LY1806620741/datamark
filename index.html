@@ -425,6 +425,7 @@ body.ro .seg .txt,body.ro .seg .trt{color:var(--tx)}
           <div class="useLine">实际请求 <code id="lmActual" data-copy></code><button class="btn sm" id="lmActualCopy">复制</button><button class="btn sm" id="lmCaddyUse">用这条</button></div>
           <div class="muted">地址栏照旧填内网 IP（只拿来生成命令，不会被改写）；「测试连接」会请求上面这个 localhost 地址。首次跑完执行一次 <code data-copy>caddy trust</code>（自签证书进系统库）。</div>
           <div class="muted">Caddy 和模型跑在同一台机器时端口会撞，把下面命令里的 <code>-from</code> 端口改成 9443 再用。</div>
+          <div class="muted">别再加 <code>Access-Control-Allow-Private-Network</code>：Chrome 一旦看到它就会要求预检带对应请求头，旧版 llama-server 不回，反而连不上。只有 <code>Access-Control-Allow-Origin</code> 这条就够。</div>
         </li>
         <li><b>SSH 转发（不用装东西，但要能 ssh 到那台机器）</b>
           <div class="fwdcmd"><code id="lmFwdCmd" data-copy></code><button class="btn sm" id="lmFwdCopy">复制</button></div>
@@ -1070,8 +1071,7 @@ function lmCaddyCmd(base) {
     use: 'https://localhost:' + port + '/v1',
     cmd: 'caddy reverse-proxy --from https://localhost:' + port + ' --to ' + up +
       ' --internal-certs --disable-redirects' +
-      ' --header-down "Access-Control-Allow-Origin: ' + location.origin + '"' +
-      ' --header-down "Access-Control-Allow-Private-Network: true"'
+      ' --header-down "Access-Control-Allow-Origin: ' + location.origin + '"'
   };
 }
 function lmCaddyUse() {
@@ -4049,7 +4049,7 @@ function startLangWatch() {
 }
 
 window.__ANNOTATOR__ = {
-  version: '1.4.5',
+  version: '1.4.6',
   mixedRisk, userOS, installCmd, lmFwdCmd, lmFwdToLocal, lmCaddyCmd, lmCaddyUse, lmFacts, lmMixCheck, lmGate, lmPlan, copyText,
   ai: { toggle: aiToggle, send: aiSend, newChat: aiNew, get hist() { return aiHist; }, say: aiSay },
   lm: { get config() { return LM; }, translateItem, transcribeItem, transcribeAndTranslate, test: lmTest, models: lmModels, jsonItems, chat: lmChatText },

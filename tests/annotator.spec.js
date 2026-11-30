@@ -506,7 +506,8 @@ test('Caddy 转发：面板给出安装命令，并按地址生成一行 reverse
   expect(c.cmd).toContain('caddy reverse-proxy --from https://localhost:9931 --to http://192.168.2.78:9931');
   expect(c.cmd).toContain('--internal-certs --disable-redirects');
   expect(c.cmd).toContain('Access-Control-Allow-Origin');            // 带本站来源，避免 CORS 失败
-  expect(c.cmd).toContain('Access-Control-Allow-Private-Network');
+  expect(c.cmd).not.toContain('Access-Control-Allow-Private-Network');   // 加这个头会被 Chrome 的私有网络预检卡住
+  expect(c.cmd).not.toContain('Access-Control-Allow-Methods');
   // 本机地址不需要转发
   expect(await page.evaluate(() => window.__ANNOTATOR__.lmCaddyCmd('http://127.0.0.1:9931/v1'))).toBeNull();
 
