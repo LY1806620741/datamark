@@ -42,6 +42,7 @@
 | AI 对话（可选） | 右下角悬浮球可拖动、记住位置；点开即聊，走同一个 `/v1/chat/completions`，`stream:true` 优先 SSE |
 | 边生成边显示 | 对话/翻译/界面翻译一律流式：一是首字未到先显示「思考中 Ns」计时，不留空白；二是把推理模型的 `reasoning_content` 当「思考过程」实时显示；三是翻译用增量 JSON 解析（`jsonItems`），模型吐一条就回填一条，不等整段结束 |
 | AI 入口门禁 | 没连上模型时「AI 翻译 ▾」「转写 ▾」和 AI 悬浮球统一置灰（仍可点击，点了直接弹模型面板），语言菜单里 AI 档标为「先连模型」 |
+| Caddy 一行（最小可用） | `caddy reverse-proxy --from https://localhost:<端口> --to http://<内网IP>:<端口> --internal-certs --disable-redirects --header-down "Access-Control-Allow-Origin: <本站来源>"`；只补 ACAO 一条，不加 `Access-Control-Allow-Private-Network`（会触发私有网络预检，上游不回就失败） |
 | 连接诊断（页面协议 × 地址类型） | 「服务地址」下面常驻一行：页面实际会请求哪里（转发时是 https://localhost:<端口>/v1，否则原地址）；测试/拉取的进度与结果就在按钮下方，失败有 toast |
 | 旧描述 | 地址栏保留用户填的内网 IP，不改写；https 页面下实际请求自动改走 localhost（Caddy https / SSH http 两通道可切），面板显示「实际请求」并支持复制 |
 | 诊断原文 | 按当前页面 http/https、模型地址本机/局域网、http/https 动态给结论：https 页面连内网 http → 混合内容，展示「填内网 IP、实际连 https://localhost:<端口>」对照与 Caddy 一行；http 页面连内网 → CORS 来源；https + localhost http → 属允许例外；file:// → 目录选择不可用 |
