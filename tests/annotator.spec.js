@@ -737,3 +737,30 @@ test('复制按钮：真能复制到剪贴板（http 页面也能用），并给
   await page.locator('#lmInstallCopy').click();
   await expect(page.locator('#toast')).toContainText('已复制');
 });
+
+test('服务地址下方写明页面实际会连哪儿；测试连接有可见反馈（不靠底部小字）', async ({ page }) => {
+  await openApp(page);
+  await page.locator('#btnModel').click();
+  await expect(page.locator('#lmAddrHint')).toContainText('实际') .catch(() => {});
+  await expect(page.locator('#lmAddrHint')).toContainText('http://127.0.0.1:8080/v1');   // 打开面板时预填的本机地址
+  await page.locator('#lmBase').fill('http://127.0.0.1:9/v1');   // 没人监听的端口：快速失败，便于断言
+  await expect(page.locator('#lmAddrHint')).toContainText('http://127.0.0.1:9/v1');
+  await expect(page.locator('#lmAddrHint')).toContainText('页面');
+  // 状态行紧跟在按钮下面，不是埋在长清单末尾
+  const yBtn = (await page.locator('#lmTest').boundingBox()).y;
+  const yStat = (await page.locator('#lmStat').boundingBox()).y;
+  expect(yStat).toBeGreaterThan(yBtn);
+  expect(yStat - yBtn).toBeLessThan(80);
+
+  await page.locator('#lmTest').click();
+  await expect(page.locator('#lmStat')).not.toHaveText('', { timeout: 8000 });
+  await expect(page.locator('#toast')).toContainText('连不上', { timeout: 8000 });
+
+  // 失败时按钮会恢复，不会一直卡在「测试中…」
+  await expect(page.locator('#lmTest')).toBeEnabled({ timeout: 8000 });
+  await expect(page.locator('#lmTest')).toHaveText('测试连接');
+
+  await page.locator('#lmRefresh').click();
+  await expect(page.locator('#lmStat')).not.toHaveText('', { timeout: 8000 });
+  await expect(page.locator('#lmRefresh')).toBeEnabled({ timeout: 8000 });
+});

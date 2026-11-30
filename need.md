@@ -42,7 +42,8 @@
 | AI 对话（可选） | 右下角悬浮球可拖动、记住位置；点开即聊，走同一个 `/v1/chat/completions`，`stream:true` 优先 SSE |
 | 边生成边显示 | 对话/翻译/界面翻译一律流式：一是首字未到先显示「思考中 Ns」计时，不留空白；二是把推理模型的 `reasoning_content` 当「思考过程」实时显示；三是翻译用增量 JSON 解析（`jsonItems`），模型吐一条就回填一条，不等整段结束 |
 | AI 入口门禁 | 没连上模型时「AI 翻译 ▾」「转写 ▾」和 AI 悬浮球统一置灰（仍可点击，点了直接弹模型面板），语言菜单里 AI 档标为「先连模型」 |
-| 连接诊断（页面协议 × 地址类型） | 地址栏保留用户填的内网 IP，不改写；https 页面下实际请求自动改走 localhost（Caddy https / SSH http 两通道可切），面板显示「实际请求」并支持复制 |
+| 连接诊断（页面协议 × 地址类型） | 「服务地址」下面常驻一行：页面实际会请求哪里（转发时是 https://localhost:<端口>/v1，否则原地址）；测试/拉取的进度与结果就在按钮下方，失败有 toast |
+| 旧描述 | 地址栏保留用户填的内网 IP，不改写；https 页面下实际请求自动改走 localhost（Caddy https / SSH http 两通道可切），面板显示「实际请求」并支持复制 |
 | 诊断原文 | 按当前页面 http/https、模型地址本机/局域网、http/https 动态给结论：https 页面连内网 http → 混合内容，展示「填内网 IP、实际连 https://localhost:<端口>」对照与 Caddy 一行；http 页面连内网 → CORS 来源；https + localhost http → 属允许例外；file:// → 目录选择不可用 |
 | 内网安全 | 公网 https 页面访问本机/局域网 http 会被混合内容拦：面板识别并给 SSH `-L` / Caddy 一行转发与按系统安装命令；不要把 loopback 谎报成局域网（会被 PNA 拦） |
 | 隐私脱敏 | 标题通用化、示例数据为通用功能讲解会议、无案号/姓名/公司/钱包/git hash；仓库内同为示例数据 |
@@ -51,7 +52,7 @@
 | 单一数据文件 | 目录里只维护 `annotations.json`（+ 自动生成的 `README.md`），不产生每项一文件的碎片 |
 | 只读预览包 | 用"页面初始模板 + 内嵌 JSON + data URL 媒体"生成独立 HTML：`__BUNDLE__` 模式启动，隐藏全部编辑入口、字段只读、可播放可看标注 |
 | GitHub Pages | `pages.yml` 打包 `index.html` + 文档到 `_site` 后发布 |
-| GitHub Actions 测试 | `ci.yml` 跑 Playwright 端到端 31 条用例（含 mock 的 `/v1` 模型接口） |
+| GitHub Actions 测试 | `ci.yml` 跑 Playwright 端到端 32 条用例（含 mock 的 `/v1` 模型接口） |
 
 ## 三、验收标准
 

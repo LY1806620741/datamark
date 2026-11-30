@@ -244,7 +244,10 @@ main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 #lmMix .useLine .btn{flex:none}
 #lmMix .useLine .on{border-color:var(--acc);color:var(--acc)}
 #lmMix code{background:#0d1116;border:1px solid var(--line2);border-radius:3px;padding:1px 5px;font-size:11.5px}
-.lmstat{font-size:11.5px;color:var(--tx3);margin-top:10px;min-height:18px;white-space:pre-wrap;word-break:break-word}
+.lmstat{font-size:12px;color:var(--tx2);margin-top:8px;min-height:18px;white-space:pre-wrap;word-break:break-word}
+.addyline{margin:-4px 0 10px 114px;font-size:11.5px;color:var(--tx3);line-height:1.7}
+.addyline code{background:#0d1116;border:1px solid var(--line2);border-radius:3px;padding:1px 5px;font-size:11px}
+.addyline.warn{color:#e9b06a}
 .lmstat.ok{color:var(--green)}
 .lmstat.err{color:var(--red)}
 .lmtip{font-size:11px;color:var(--tx3);margin-top:10px;line-height:1.75}
@@ -391,6 +394,7 @@ body.ro .seg .txt,body.ro .seg .trt{color:var(--tx)}
     <div class="sub">只要是 OpenAI 兼容服务就能接：llama.cpp（llama-server）、Ollama、LM Studio、vLLM 等。地址可填本机 <code>http://127.0.0.1:8080/v1</code>，也可填局域网 <code>http://192.168.1.20:8080/v1</code>。工具本身仍然零依赖、无后端。</div>
 
     <div class="lmrow"><label>服务地址</label><input class="inp" id="lmBase" spellcheck="false" placeholder="http://127.0.0.1:8080/v1"></div>
+    <div class="addyline" id="lmAddrHint"></div>
     <div class="lmrow"><label>API Key（可空）</label><input class="inp" id="lmKey" spellcheck="false" placeholder="留空则不带 Authorization"></div>
     <div class="lmrow"><label>对话模型</label><input class="inp" id="lmModel" spellcheck="false" list="lmModelList" placeholder="留空就用列表里的第一个"><datalist id="lmModelList"></datalist></div>
     <div class="lmrow"><label>转写服务地址</label><input class="inp" id="lmAsrBase" spellcheck="false" placeholder="留空沿用上面的地址，如 http://127.0.0.1:8081/v1"></div>
@@ -406,6 +410,7 @@ body.ro .seg .txt,body.ro .seg .trt{color:var(--tx)}
       <span class="grow"></span>
       <button class="btn pri" id="lmSave">保存</button>
     </div>
+    <div class="lmstat" id="lmStat"></div>
     <div id="lmMix" hidden>
       <b id="lmDiagTitle">…</b>
       <div id="lmDiagBody">…</div>
@@ -432,7 +437,6 @@ body.ro .seg .txt,body.ro .seg .trt{color:var(--tx)}
       </ol>
       <div style="margin-top:6px">别用 <code>file://</code> 双击打开：不是可信上下文，「选目录」那套会失效。</div>
     </div>
-    <div class="lmstat" id="lmStat"></div>
     <p class="lmtip">连不上时依次查三件事：① 服务是否在跑、端口对不对（llama-server 默认 8080，Ollama 是 11434）；② <b>CORS</b> 是否放行本站来源（llama-server 默认 <code>--cors-origins *</code>，Ollama 需设 <code>OLLAMA_ORIGINS</code> 后重启）；③ 首次调用时浏览器会弹「允许访问本地网络」，点允许。用 <code>file://</code> 双击打开时多数浏览器禁止连本机服务，请用 https 或 <code>http://localhost</code> 打开本工具。</p>
   </div>
 </div>
@@ -1163,6 +1167,21 @@ function lmMixCheck() {
 
   /* 实际请求地址：地址栏保留 IP，这里显示浏览器真正会打在哪儿 */
   const plan = lmPlan(val);
+  const ah = $('#lmAddrHint');
+  if (ah) {
+    if (!plan.show) {
+      ah.className = 'addyline';
+      ah.innerHTML = '还没填：AI 翻译 / 转写 / 对话都用不了。';
+    } else if (!plan.derived) {
+      ah.className = 'addyline';
+      ah.innerHTML = '页面会直接请求 <code>' + plan.use + '</code>';
+    } else {
+      ah.className = 'addyline warn';
+      ah.innerHTML = '地址栏保留内网 IP（只用于生成转发命令）· 页面实际请求 <code>' +
+        ((LM.fwd === 'ssh') ? ('http://127.0.0.1:' + plan.port + '/v1') : ('https://localhost:' + plan.port + '/v1')) +
+        '</code>　·　本机没跑 Caddy / SSH 就会连不上';
+    }
+  }
   const act = $('#lmActual'), actSsh = $('#lmActualSsh');
   /* 需要转发（https 页面连内网 http）才显示 localhost；否则就是原地址本身 */
   if (act) act.textContent = !plan.show ? '' : (plan.derived
@@ -1209,20 +1228,31 @@ function lmMixCheck() {
 }
 async function lmTest() {
   readLmForm();
-  if (!LM.base) { lmStatus('先填服务地址', 'err'); return; }
-  lmStatus('连接中…');
+  if (!LM.base) { lmStatus('先填服务地址', 'err'); toast('还没填服务地址', 2400); return; }
+  const btn = $('#lmTest'), lbl = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '测试中…'; }
+  const plan = lmPlan();
+  lmStatus('连接中…' + (plan.derived ? '（实际请求 ' + plan.use + '）' : ''), '');
   try {
     const ids = await lmModels(true);
     saveLM();
     applyPendingLang();
-    lmStatus('连接正常 · ' + (ids.length ? ids.length + ' 个模型：' + ids.slice(0, 4).join('、') : '未返回模型列表，用默认名即可'), 'ok');
+    const ok = '连接正常 · ' + (ids.length ? ids.length + ' 个模型：' + ids.slice(0, 4).join('、') : '未返回模型列表，用默认名即可');
+    lmStatus(ok + (plan.derived ? '　（实际请求 ' + plan.use + '）' : ''), 'ok');
+    toast('连接正常：' + (ids.length ? ids.length + ' 个模型' : LM.model || '服务可用'), 3000);
   } catch (e) {
-    const risk = lmMixCheck();
-    if (risk && /Failed to fetch|NetworkError|Load failed|network/i.test(String(e.message || e))) {
-      lmStatus('被混合内容拦了（页面 HTTPS → 模型 HTTP ' + risk.host + '），见下方三条解法', 'err');
-    } else {
-      lmStatus(String(e.message || e), 'err');
+    const msg = String(e.message || e);
+    const level = lmMixCheck();
+    let hint = '';
+    if (level === 'warn' || /Failed to fetch|NetworkError|Load failed|network|SSL|ERR_/i.test(msg)) {
+      hint = plan.derived
+        ? '实际请求打到 ' + plan.use + '：先确认 Caddy（caddy reverse-proxy …）或 SSH 转发在跑，并执行过 caddy trust'
+        : '先确认服务在跑、端口对、CORS 放行本站来源';
     }
+    lmStatus(msg + (hint ? '\n' + hint : ''), 'err');
+    toast('连不上：' + msg.slice(0, 60), 4200);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = lbl || '测试连接'; }
   }
 }
 
@@ -1547,10 +1577,23 @@ function bindLM() {
   });
   $('#lmRefresh').onclick = async () => {
     readLmForm();
-    if (!LM.base) { lmStatus('先填服务地址', 'err'); return; }
+    if (!LM.base) { lmStatus('先填服务地址', 'err'); toast('还没填服务地址', 2400); return; }
+    const btn = $('#lmRefresh'), lbl = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '拉取中…'; }
     lmStatus('拉取中…');
-    try { const ids = await lmModels(true); saveLM(); lmStatus(ids.length ? ('拿到 ' + ids.length + ' 个模型：' + ids.join('、')) : '服务没返回模型列表，可直接手填', ids.length ? 'ok' : ''); }
-    catch (e) { lmStatus(String(e.message || e), 'err'); }
+    try {
+      const ids = await lmModels(true);
+      saveLM();
+      const msg = ids.length ? ('拿到 ' + ids.length + ' 个模型：' + ids.join('、')) : '服务没返回模型列表，可直接手填';
+      lmStatus(msg, ids.length ? 'ok' : '');
+      toast(ids.length ? ('拿到 ' + ids.length + ' 个模型') : '服务没返回模型列表，可直接手填', 3200);
+    } catch (e) {
+      const msg = String(e.message || e);
+      lmStatus(msg, 'err');
+      toast('拉取失败：' + msg.slice(0, 60), 4200);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = lbl || '拉取模型列表'; }
+    }
   };
   ['#lmBase', '#lmAsrBase'].forEach(sel => { const el = $(sel); if (el) el.addEventListener('input', lmMixCheck); });
   const fu = $('#lmFwdUse');
@@ -4006,7 +4049,7 @@ function startLangWatch() {
 }
 
 window.__ANNOTATOR__ = {
-  version: '1.4.4',
+  version: '1.4.5',
   mixedRisk, userOS, installCmd, lmFwdCmd, lmFwdToLocal, lmCaddyCmd, lmCaddyUse, lmFacts, lmMixCheck, lmGate, lmPlan, copyText,
   ai: { toggle: aiToggle, send: aiSend, newChat: aiNew, get hist() { return aiHist; }, say: aiSay },
   lm: { get config() { return LM; }, translateItem, transcribeItem, transcribeAndTranslate, test: lmTest, models: lmModels, jsonItems, chat: lmChatText },
