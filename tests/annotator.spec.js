@@ -518,8 +518,13 @@ test('Caddy 转发：面板给出安装命令，并按地址生成一行 reverse
 
   await page.locator('#lmBase').fill('http://192.168.2.78:9931/v1');
   await page.evaluate(() => window.__ANNOTATOR__.lmCaddyUse());
-  await expect(page.locator('#lmBase')).toHaveValue('https://localhost:9931/v1');
-  expect(await page.evaluate(() => window.__ANNOTATOR__.lm.config.base)).toBe('https://localhost:9931/v1');
+  /* 关键：地址栏里的内网 IP 不改写，只决定命令内容；实际请求走 localhost */
+  await expect(page.locator('#lmBase')).toHaveValue('http://192.168.2.78:9931/v1');
+  expect(await page.evaluate(() => window.__ANNOTATOR__.lm.config.base)).toBe('http://192.168.2.78:9931/v1');
+  expect(await page.evaluate(() => window.__ANNOTATOR__.lm.config.fwd)).toBe('caddy');
+  expect(await page.evaluate(() => window.__ANNOTATOR__.lmPlan(undefined, 'https:').use)).toBe('https://localhost:9931/v1');
+  await expect(page.locator('#lmActual')).toHaveText('http://192.168.2.78:9931/v1');   // http 页面不用改写
+  await expect(page.locator('#lmActualSsh')).toHaveText('http://127.0.0.1:9931/v1');
 });
 
 test('SSH 转发：自动生成 -L 命令，并可一键把地址改到 127.0.0.1', async ({ page }) => {
@@ -534,8 +539,9 @@ test('SSH 转发：自动生成 -L 命令，并可一键把地址改到 127.0.0.
 
   await page.locator('#lmBase').fill('http://192.168.2.78:9931/v1');
   await page.evaluate(() => window.__ANNOTATOR__.lmFwdToLocal());
-  await expect(page.locator('#lmBase')).toHaveValue('http://127.0.0.1:9931/v1');
-  expect(await page.evaluate(() => window.__ANNOTATOR__.lm.config.base)).toBe('http://127.0.0.1:9931/v1');
+  await expect(page.locator('#lmBase')).toHaveValue('http://192.168.2.78:9931/v1');   // 地址栏保持内网 IP
+  expect(await page.evaluate(() => window.__ANNOTATOR__.lm.config.fwd)).toBe('ssh');
+  expect(await page.evaluate(() => window.__ANNOTATOR__.lmPlan(undefined, 'https:').use)).toBe('http://127.0.0.1:9931/v1');
 });
 
 test('混合内容识别：HTTPS 页面 + HTTP 局域网地址会被标红提示', async ({ page }) => {
@@ -709,4 +715,25 @@ test('诊断：http 页面 + 局域网地址给 CORS 提示，https 页面 + 内
   await expect(page.locator('#lmDiagBody')).toContainText('Access-Control-Allow-Origin: http://127.0.0.1:4180');
   await expect(page.locator('#lmPairTo')).toContainText('localhost');   // 填 IP、实际连 localhost
   await expect(page.locator('#lmCaddyCmd')).toContainText('--to http://192.168.2.78:9931');
+});
+
+test('复制按钮：真能复制到剪贴板（http 页面也能用），并给出提示', async ({ page, context }) => {
+  await openApp(page);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
+  await page.locator('#btnModel').click();
+  await page.fill('#lmBase', 'http://192.168.2.78:9931/v1');
+  await expect(page.locator('#lmActual')).toHaveText('http://192.168.2.78:9931/v1');
+
+  await page.locator('#lmCaddyCopy').click();
+  await expect(page.locator('#toast')).toContainText('已复制');
+  const got = await page.evaluate(() => navigator.clipboard.readText().catch(() => ''));
+  expect(got).toContain('caddy reverse-proxy --from https://localhost:9931');
+
+  await page.locator('#lmActualCopy').click();
+  await expect(page.locator('#toast')).toContainText('已复制');
+  const got2 = await page.evaluate(() => navigator.clipboard.readText().catch(() => ''));
+  expect(got2).toBe('http://192.168.2.78:9931/v1');   // http 页面：实际请求就是原地址
+
+  await page.locator('#lmInstallCopy').click();
+  await expect(page.locator('#toast')).toContainText('已复制');
 });

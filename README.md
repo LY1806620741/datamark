@@ -25,7 +25,8 @@
 | 目录 | 连接本地目录后即时覆盖写入**唯一** `annotations.json`，并自动生成 `README.md` |
 | 只读包 | 导出独立 HTML（可内嵌媒体），对方双击即可看能播、但不改 |
 | 自带模型 | 可接本机 / 局域网的 OpenAI 兼容服务，做 AI 翻译与音频转写（可选） |
-| 连接诊断 | 模型面板按「当前页面 http/https × 模型地址 本机/局域网 × http/https」给结论：混合内容（https 页面连内网 http）直接给出 Caddy 一行 `--from https://localhost:<端口> --to http://<内网IP>:<端口>`，并显示「你填 IP、页面实际连 localhost」的对照；http 页面连内网给出 CORS 来源；localhost 说明是允许的例外 |
+| 连接诊断（地址不改写） | 地址栏保留你填的内网 IP（只用于生成命令）；https 页面下实际请求自动走 `https://localhost:<端口>/v1`（Caddy）或 `http://127.0.0.1:<端口>/v1`（SSH），面板两行都给出并可一键复制/切换通道 |
+| 连接诊断原文 | 模型面板按「当前页面 http/https × 模型地址 本机/局域网 × http/https」给结论：混合内容（https 页面连内网 http）直接给出 Caddy 一行 `--from https://localhost:<端口> --to http://<内网IP>:<端口>`，并显示「你填 IP、页面实际连 localhost」的对照；http 页面连内网给出 CORS 来源；localhost 说明是允许的例外 |
 | AI 对话 | 右下角悬浮球，可拖到任意位置（记住位置），点开直接和模型聊；生成中边出字，推理模型的思考过程实时显示并自动下滚 |
 | 界面语言 | 中文 / English / AI 翻译三档；中英内置词条，AI 档一次整批发给模型并缓存 |
 
@@ -102,7 +103,7 @@
 ```bash
 npm start                 # 零依赖静态服务，默认 4180
 npm install && npx playwright install chromium
-npm test                  # 30 条端到端用例（含 mock 的 /v1 模型接口）
+npm test                  # 31 条端到端用例（含 mock 的 /v1 模型接口）
 ```
 
 推送 `dev` 会自动跑 CI（`.github/workflows/ci.yml`）并由 `pages.yml` 发布 Pages（Settings → Pages → Source 选 **GitHub Actions**）。

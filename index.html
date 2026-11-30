@@ -239,6 +239,10 @@ main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 #lmMix .fwdcmd{display:flex;gap:8px;align-items:center;margin:6px 0 0}
 #lmMix .fwdcmd code{flex:1;overflow-x:auto;white-space:nowrap;padding:5px 8px}
 #lmMix .fwdcmd .btn{flex:none}
+#lmMix .useLine{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:7px 0 0;font-size:11.5px;color:var(--tx3)}
+#lmMix .useLine code{flex:1;min-width:180px;overflow-x:auto;white-space:nowrap;color:var(--acc)}
+#lmMix .useLine .btn{flex:none}
+#lmMix .useLine .on{border-color:var(--acc);color:var(--acc)}
 #lmMix code{background:#0d1116;border:1px solid var(--line2);border-radius:3px;padding:1px 5px;font-size:11.5px}
 .lmstat{font-size:11.5px;color:var(--tx3);margin-top:10px;min-height:18px;white-space:pre-wrap;word-break:break-word}
 .lmstat.ok{color:var(--green)}
@@ -413,12 +417,14 @@ body.ro .seg .txt,body.ro .seg .trt{color:var(--tx)}
           <div class="muted" id="lmOsAlt"></div>
           <div class="sub2">运行（把内网模型转成 <code>https://localhost</code>，并补上 CORS 响应头）</div>
           <div class="fwdcmd"><code id="lmCaddyCmd" data-copy></code><button class="btn sm" id="lmCaddyCopy">复制</button></div>
-          <div style="margin-top:5px">首次跑完执行一次 <code data-copy>caddy trust</code>（自签根证书进系统库，不装浏览器会报证书错误）。然后点 <button class="btn sm" id="lmCaddyUse">改用 https://localhost:<span id="lmCaddyPort">9931</span></button>，再点「测试连接」。</div>
+          <div class="useLine">实际请求 <code id="lmActual" data-copy></code><button class="btn sm" id="lmActualCopy">复制</button><button class="btn sm" id="lmCaddyUse">用这条</button></div>
+          <div class="muted">地址栏照旧填内网 IP（只拿来生成命令，不会被改写）；「测试连接」会请求上面这个 localhost 地址。首次跑完执行一次 <code data-copy>caddy trust</code>（自签证书进系统库）。</div>
           <div class="muted">Caddy 和模型跑在同一台机器时端口会撞，把下面命令里的 <code>-from</code> 端口改成 9443 再用。</div>
         </li>
         <li><b>SSH 转发（不用装东西，但要能 ssh 到那台机器）</b>
           <div class="fwdcmd"><code id="lmFwdCmd" data-copy></code><button class="btn sm" id="lmFwdCopy">复制</button></div>
-          <div style="margin-top:5px">转发后点 <button class="btn sm" id="lmFwdUse">改用 127.0.0.1:<span id="lmFwdPort">9931</span></button>，再「测试连接」。</div>
+          <div class="useLine">实际请求 <code id="lmActualSsh" data-copy></code><button class="btn sm" id="lmActualSshCopy">复制</button><button class="btn sm" id="lmFwdUse">用这条</button></div>
+          <div class="muted">转发跑起来后「测试连接」就会走 127.0.0.1；地址栏里的内网 IP 保持不动。</div>
         </li>
         <li><b>给模型自己上 HTTPS</b>：<code>mkcert</code> 签证书 + 客户端装根证书，<code>llama-server --ssl-cert-file cert.pem --ssl-key-file key.pem</code>，地址填 <code>https://192.168.2.78:9931/v1</code>（自签不装根证书，fetch 不认）。</li>
         <li><b>把页面也变成 HTTP</b>：下载本文件，同目录跑 <code>python3 -m http.server 8000</code>（Windows <code>py -m http.server 8000</code>），开 <code>http://127.0.0.1:8000/index.html</code>。</li>
@@ -843,7 +849,7 @@ function stripExt(n) { return String(n).replace(/\.[^.]+$/, ''); }
 ============================================================ */
 const LM_KEY = 'annotator.lm.v1';
 const LANG_NAME = { zh: '简体中文', en: 'English', ja: '日本語', ko: '한국어' };
-let LM = { base: '', key: '', model: '', asr: 'whisper-1', asrBase: '', asrLang: '', lang: 'zh' };
+let LM = { base: '', key: '', model: '', asr: 'whisper-1', asrBase: '', asrLang: '', lang: 'zh', fwd: 'caddy' };
 function loadLM() {
   try {
     const v = JSON.parse(localStorage.getItem(LM_KEY) || 'null');
@@ -856,7 +862,55 @@ function saveLM() {
 }
 loadLM();
 
+/* 复制：https 页面走 clipboard API；http/老浏览器/无权限时退回 execCommand，
+   并给出可视的"已复制"提示 —— 不能只在 console 里失败。 */
+async function copyText(t) {
+  const s = String(t || '').trim();
+  if (!s) return false;
+  let ok = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(s);
+      ok = true;
+    }
+  } catch (e) { ok = false; }
+  if (!ok) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = s;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:-1000px;left:-1000px;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, s.length);
+      ok = document.execCommand && document.execCommand('copy');
+      ta.remove();
+    } catch (e) { ok = false; }
+  }
+  return !!ok;
+}
+function copyWithToast(t, label) {
+  const txt = String(t || '').trim();
+  return copyText(txt).then(ok => {
+    if (ok) toast('已复制' + (label ? '（' + label + '）' : '') + '：' + txt.slice(0, 42) + (txt.length > 42 ? '…' : ''));
+    else toast('复制被浏览器拒绝：请手动选中这段文字复制', 3800);
+    return ok;
+  });
+}
 function lmReady() { return !!LM.base && !RO; }
+/* 地址栏里用户填的内网 IP 原样保留（只用来生成转发命令）；
+   当"页面是 https + 目标是内网 http"时，浏览器实际要请求的是本机 localhost，
+   由 Caddy(https) 或 SSH 隧道(http) 转发过去 —— 这里算出真正会用的地址。 */
+function lmPlan(rawBase, proto) {
+  const b = lmBase(rawBase);
+  if (!b) return { show: '', use: '', derived: false };
+  const f = lmFacts(b, proto);
+  const risky = !!(f && f.pageProto === 'https' && f.proto === 'http' && !f.local);
+  if (!risky) return { show: b, use: b, derived: false, port: f ? f.port : '' };
+  const mode = LM.fwd === 'ssh' ? 'ssh' : 'caddy';
+  const use = mode === 'ssh' ? ('http://127.0.0.1:' + f.port + '/v1') : ('https://localhost:' + f.port + '/v1');
+  return { show: b, use, derived: true, port: f.port, mode, from: b };
+}
 /* 允许只写主机加端口：自动补 /v1 */
 function lmBase(raw) {
   let b = String((raw === undefined ? LM.base : raw) || '').trim().replace(/\/+$/, '');
@@ -882,7 +936,7 @@ function lmErrText(err, url) {
   return m || '未知错误';
 }
 async function lmFetch(path, opts, timeoutMs, rawBase) {
-  const base = lmBase(rawBase);
+  const base = lmPlan(rawBase).use;
   if (!base) throw new Error('还没有填写服务地址');
   const url = base + path;
   const ctrl = new AbortController();
@@ -929,7 +983,8 @@ function openLM() {
   $('#lmAsrModel').value = LM.asr || 'whisper-1';
   $('#lmAsrLang').value = LM.asrLang || '';
   $('#lmLang').value = LM.lang || 'zh';
-  lmStatus(LM.base ? '当前：' + lmBase() : '还没连过模型。填好地址点「测试连接」。');
+  const plan = lmPlan();
+  lmStatus(LM.base ? ('地址栏：' + plan.show + (plan.derived ? ('　｜　实际请求：' + plan.use) : '')) : '还没连过模型。填好地址点「测试连接」。');
   $('#lmModal').hidden = false;
   lmMixCheck();
   setTimeout(() => { try { $('#lmBase').focus(); } catch (e) { } }, 30);
@@ -987,16 +1042,14 @@ function lmFwdCmd(base) {
   if (/^(localhost|127\.0\.0\.1|::1|\[::1\])$/i.test(u.hostname)) return null;
   return { host: u.hostname, port, cmd: 'ssh -N -L ' + port + ':127.0.0.1:' + port + ' <你的用户名>@' + u.hostname };
 }
+/* 只切换"实际请求走哪条通道"，不改写地址栏里的内网 IP */
 function lmFwdToLocal() {
-  const el = $('#lmBase');
-  const b = String((el && el.value) || LM.base || '').trim();
-  const f = lmFwdCmd(b);
-  if (!f || !el) return;
-  el.value = b.replace('://' + f.host, '://127.0.0.1');
-  LM.base = lmBase(el.value);
+  readLmForm();
+  if (!lmFwdCmd(String(($('#lmBase') || {}).value || LM.base || ''))) return;
+  LM.fwd = 'ssh';
   saveLM();
   lmMixCheck();
-  toast('已改成 127.0.0.1:' + f.port + '，先确认 SSH 转发在跑，再点「测试连接」', 4200);
+  toast('已切到 SSH 通道：页面实际请求 http://127.0.0.1:<端口>/v1（地址栏的内网 IP 不动）', 4600);
 }
 /* Caddy 一行：https://localhost:<port> → http://<内网>:<port> */
 function lmCaddyCmd(base) {
@@ -1018,13 +1071,12 @@ function lmCaddyCmd(base) {
   };
 }
 function lmCaddyUse() {
-  const f = lmCaddyCmd(String(($('#lmBase') || {}).value || LM.base || ''));
-  if (!f) return;
-  $('#lmBase').value = f.use;
-  LM.base = lmBase(f.use);
+  readLmForm();
+  if (!lmCaddyCmd(String(($('#lmBase') || {}).value || LM.base || ''))) return;
+  LM.fwd = 'caddy';
   saveLM();
   lmMixCheck();
-  toast('已换成 ' + f.use + '：确认 Caddy 在跑、并执行过 caddy trust，再点「测试连接」', 4600);
+  toast('已切到 Caddy 通道：页面实际请求 https://localhost:<端口>/v1（地址栏的内网 IP 不动）', 4600);
 }
 /* 判断浏览器所在系统：安装命令要跑在用户这台机器上，所以按 UA 判，不看服务端 */
 function userOS() {
@@ -1067,7 +1119,7 @@ function lmMixCheck() {
       if (body) body.innerHTML = '当前页面 <code>' + location.origin + '</code> 走 HTTPS，而模型地址 <code>' + main.base + '</code> 是 <b>' +
         (main.local ? '本机' : '局域网') + ' 明文 HTTP</b>。' + (main.local ? '本机 loopback 一般放行，但端口转发/证书不对仍会失败。' :
         'Chrome 不允许 HTTPS 页面请求内网 HTTP（<code>Mixed Content</code> / 私网访问），前端无法绕过。') +
-        '<br>做法：<b>地址这里照原样填内网 IP，让 Caddy 在本机把它转成 https://localhost</b>，页面实际连 localhost。下面命令任选一条：';
+        '<br>做法：<b>地址栏照原样填内网 IP（只用来生成命令，不会被改写）</b>，让 Caddy 或 SSH 在本机把它转成 localhost；「测试连接」和翻译/转写会自动请求 localhost。下面命令任选一条：';
       if (pair) {
         pair.hidden = false;
         from.innerHTML = '你填的 <code>' + main.base + '</code>';
@@ -1109,6 +1161,17 @@ function lmMixCheck() {
   box.classList.toggle('soft', level === 'soft');
   if (pair && !show) pair.hidden = true;
 
+  /* 实际请求地址：地址栏保留 IP，这里显示浏览器真正会打在哪儿 */
+  const plan = lmPlan(val);
+  const act = $('#lmActual'), actSsh = $('#lmActualSsh');
+  /* 需要转发（https 页面连内网 http）才显示 localhost；否则就是原地址本身 */
+  if (act) act.textContent = !plan.show ? '' : (plan.derived
+    ? ((LM.fwd === 'ssh') ? ('http://127.0.0.1:' + plan.port + '/v1') : ('https://localhost:' + plan.port + '/v1'))
+    : plan.use);
+  if (actSsh) actSsh.textContent = plan.port ? ('http://127.0.0.1:' + plan.port + '/v1') : '';
+  const cu2 = $('#lmCaddyUse'), fu2 = $('#lmFwdUse');
+  if (cu2) cu2.classList.toggle('on', (LM.fwd || 'caddy') === 'caddy');
+  if (fu2) fu2.classList.toggle('on', LM.fwd === 'ssh');
   const cmd = $('#lmFwdCmd'), use = $('#lmFwdUse'), port = $('#lmFwdPort'), note = $('#lmFwdNote');
   if (f && cmd) {
     cmd.textContent = f.cmd;
@@ -1490,31 +1553,27 @@ function bindLM() {
     catch (e) { lmStatus(String(e.message || e), 'err'); }
   };
   ['#lmBase', '#lmAsrBase'].forEach(sel => { const el = $(sel); if (el) el.addEventListener('input', lmMixCheck); });
-  const fc = $('#lmFwdCopy'), fu = $('#lmFwdUse');
-  if (fc) fc.onclick = async () => {
-    const t = ($('#lmFwdCmd') || {}).textContent || '';
-    try { await navigator.clipboard.writeText(t); toast('已复制，粘到终端执行'); }
-    catch (e) { toast('复制失败，请手动选中命令复制'); }
-  };
+  const fu = $('#lmFwdUse');
+  /* 所有"复制"按钮统一挂：取同一行里紧邻的 <code> 文本（没绑过的按钮以前是死的） */
+  $$('#lmMix button[id$="Copy"]').forEach(b => {
+    b.onclick = () => {
+      const row = b.parentElement;
+      const code = (row && row.querySelector('code')) || ($(('#' + b.id.replace('Copy', 'Cmd'))) || null);
+      return copyWithToast(code && code.textContent, '命令');
+    };
+  });
   if (fu) fu.onclick = lmFwdToLocal;
   const cu = $('#lmCaddyUse');
   if (cu) cu.onclick = lmCaddyUse;
-  const ic = $('#lmInstallCopy');
-  if (ic) ic.onclick = async () => {
-    const t = ($('#lmInstall') || {}).textContent || '';
-    try { await navigator.clipboard.writeText(t); toast('已复制安装命令：' + t.slice(0, 40)); }
-    catch (e) { toast('复制失败，请手动选中复制'); }
-  };
+  /* #lmInstallCopy 也由上面的统一循环处理 */
   $$('#lmMix [data-copy]').forEach(el => {
-    el.onclick = async () => {
-      try { await navigator.clipboard.writeText(el.textContent.trim()); toast('已复制：' + el.textContent.trim().slice(0, 46)); }
-      catch (e) { toast('复制失败，请手动选中复制'); }
-    };
+    el.onclick = () => copyWithToast(el.textContent, '命令');
   });
   $('#lmTest').onclick = lmTest;
   $('#lmSave').onclick = () => {
     readLmForm(); saveLM(); $('#lmModal').hidden = true;
-    toast(LM.base ? '模型已保存：' + lmBase() : '已清空模型配置');
+    const p2 = lmPlan();
+    toast(LM.base ? ('模型已保存：' + p2.show + (p2.derived ? '（实际请求 ' + p2.use + '）' : '')) : '已清空模型配置', 4200);
     if (LM.base) applyPendingLang();
   };
   $('#lmBase').onkeydown = e => { if (e.key === 'Enter') lmTest(); };
@@ -2201,7 +2260,7 @@ function buildAudioShell(it) {
         { label: '跳到此处播放', fn: () => { audioEl.currentTime = s.sec; audioEl.play(); } },
         { label: '在这一段之后插入', fn: () => addSegAfter(it, s) },
         { label: s.mark ? '取消重点标记' : '标为重点', fn: () => { s.mark = !s.mark; renderSegs(); queueSave(); } },
-        { label: '复制原文', fn: () => { try { navigator.clipboard.writeText(s.text); toast('已复制原文'); } catch (err) { toast('复制失败'); } } },
+        { label: '复制原文', fn: () => copyWithToast(s.text, '原文') },
         '-' ,
         { label: '删除这一段', fn: () => delSeg(it, s) }
       ]
@@ -3947,8 +4006,8 @@ function startLangWatch() {
 }
 
 window.__ANNOTATOR__ = {
-  version: '1.4.3',
-  mixedRisk, userOS, installCmd, lmFwdCmd, lmFwdToLocal, lmCaddyCmd, lmCaddyUse, lmFacts, lmMixCheck, lmGate,
+  version: '1.4.4',
+  mixedRisk, userOS, installCmd, lmFwdCmd, lmFwdToLocal, lmCaddyCmd, lmCaddyUse, lmFacts, lmMixCheck, lmGate, lmPlan, copyText,
   ai: { toggle: aiToggle, send: aiSend, newChat: aiNew, get hist() { return aiHist; }, say: aiSay },
   lm: { get config() { return LM; }, translateItem, transcribeItem, transcribeAndTranslate, test: lmTest, models: lmModels, jsonItems, chat: lmChatText },
   i18n: { get lang() { return uiLang; }, get label() { return uiLabel(uiLang); }, get pending() { return pendingLang; }, setUILang, setCustomLang, follow: followBrowserLang, pass: langPass, dict: I18N_EN, cache: () => i18nCache, rows: langRowsToMap },
