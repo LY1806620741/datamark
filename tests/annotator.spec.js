@@ -667,3 +667,46 @@ test('模型面板：从框内拖到框外松手不会关掉弹窗', async ({ pa
   await page.mouse.click(box.x - 30, box.y + 30);
   await expect(page.locator('#lmModal')).toBeHidden();
 });
+
+test('未连模型：AI 入口灰掉，点了先引导去配置', async ({ page }) => {
+  await openApp(page);
+  await expect(page.locator('#aTrans')).toHaveClass(/off/);
+  await expect(page.locator('#aAsr')).toHaveClass(/off/);
+  await expect(page.locator('#aiFab')).toHaveClass(/off/);
+  await page.locator('#aTrans').click();
+  await expect(page.locator('#lmModal')).toBeVisible();      // 不开翻译菜单，先让你配模型
+  await page.locator('#lmClose').click();
+
+  await connectMockModel(page);
+  await expect(page.locator('#aTrans')).not.toHaveClass(/off/);
+  await expect(page.locator('#aAsr')).not.toHaveClass(/off/);
+  await expect(page.locator('#aiFab')).not.toHaveClass(/off/);
+});
+
+test('诊断：http 页面 + 局域网地址给 CORS 提示，https 页面 + 内网 http 给混合内容+localhost 方案', async ({ page }) => {
+  await openApp(page);
+  const res = await page.evaluate(() => {
+    const A = window.__ANNOTATOR__;
+    return {
+      lanHttp: A.lmFacts('http://192.168.2.78:9931/v1'),
+      loop: A.lmFacts('http://127.0.0.1:9931/v1'),
+      mixed: A.mixedRisk('http://192.168.2.78:9931/v1', 'https:'),
+      caddy: A.lmCaddyCmd('http://192.168.2.78:9931/v1')
+    };
+  });
+  expect(res.lanHttp).toMatchObject({ proto: 'http', local: false, port: '9931' });
+  expect(res.loop).toMatchObject({ proto: 'http', local: true });
+  expect(res.mixed).toBeTruthy();
+  expect(res.caddy.cmd).toContain('--from https://localhost:9931');
+  expect(res.caddy.cmd).toContain('--to http://192.168.2.78:9931');
+  expect(res.caddy.use).toBe('https://localhost:9931/v1');
+
+  // 真在面板里填局域网地址：给出「发往 localhost」的对照 + CORS 说明
+  await page.locator('#btnModel').click();
+  await page.fill('#lmBase', 'http://192.168.2.78:9931/v1');
+  await expect(page.locator('#lmMix')).toBeVisible();
+  await expect(page.locator('#lmDiagTitle')).toContainText('CORS');
+  await expect(page.locator('#lmDiagBody')).toContainText('Access-Control-Allow-Origin: http://127.0.0.1:4180');
+  await expect(page.locator('#lmPairTo')).toContainText('localhost');   // 填 IP、实际连 localhost
+  await expect(page.locator('#lmCaddyCmd')).toContainText('--to http://192.168.2.78:9931');
+});

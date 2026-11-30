@@ -164,6 +164,8 @@ main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 .menu button:hover{background:#252c3a;color:#fff}
 .menu .sep{height:1px;background:var(--line);margin:4px 2px}
 .menu .t{font-size:10.5px;color:var(--tx3);padding:5px 9px 3px;letter-spacing:.4px}
+#aTrans.off,#aAsr.off{opacity:.5;filter:grayscale(.55);cursor:not-allowed}
+#aTrans.off:hover,#aAsr.off:hover{border-color:var(--line2);color:var(--tx3)}
 #aiFab{position:fixed;right:22px;bottom:22px;width:48px;height:48px;border-radius:50%;background:var(--acc);color:#131820;display:grid;place-items:center;font-weight:700;font-size:13px;letter-spacing:.5px;cursor:grab;z-index:96;box-shadow:0 10px 26px #00000099;user-select:none;touch-action:none;transition:transform .12s,box-shadow .12s}
 #aiFab:hover{transform:scale(1.06)}
 #aiFab.drag{cursor:grabbing;transform:scale(1.04)}
@@ -179,6 +181,7 @@ main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 .aiMsg.me{align-self:flex-end;background:#2b3342;color:var(--tx)}
 .aiMsg.bot{align-self:flex-start;background:#0f141c;border:1px solid var(--line);color:var(--tx2)}
 .aiMsg.err{align-self:flex-start;border-color:#5c3a30;color:var(--red);background:#1a1315}
+.menu button.off{opacity:.45;cursor:not-allowed}
 .aiMsg .cur{display:inline-block;width:6px;height:12px;background:var(--acc);vertical-align:-2px;animation:i18nPulse 1s infinite alternate}
 .aiMsg .aiReason{font-size:11px;line-height:1.5;color:var(--tx3);max-height:96px;overflow:auto;border-left:2px solid var(--line2);padding-left:7px;margin-bottom:6px;white-space:pre-wrap}
 .aiMsg .aiReason:before{content:"思考过程";display:block;font-size:10px;letter-spacing:.06em;color:var(--tx3);opacity:.7;margin-bottom:3px}
@@ -213,6 +216,16 @@ main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 #lmMix{margin:10px 0 0;padding:10px 12px;border:1px solid #5a3f24;border-left:3px solid var(--acc);border-radius:5px;background:#1f2029;font-size:12px;color:var(--tx2);line-height:1.75}
 #lmMix[hidden]{display:none}
 #lmMix b{color:var(--acc);font-weight:600}
+#lmMix.warn{border-left-color:var(--red);border-color:#5c3a30}
+#lmMix.warn b{color:var(--red)}
+#lmMix.soft{border-left-color:var(--cyan);border-color:#2f4750}
+#lmMix.soft b{color:var(--cyan)}
+#lmMix .lmPair{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 2px;font-size:11.5px}
+#lmMix .lmPair code{padding:2px 6px}
+#lmMix .lmPair .ar{color:var(--tx3)}
+#lmMix .lmPair .tagx{border-radius:3px;padding:0 5px;font-size:10.5px;border:1px solid var(--line2);color:var(--tx3)}
+#lmMix .lmPair .tagx.bad{border-color:#5c3a30;color:var(--red)}
+#lmMix .lmPair .tagx.ok{border-color:#2f5540;color:var(--green)}
 #lmMix ol{margin:6px 0 0 18px;padding:0}
 #lmMix li{margin:4px 0}
 #lmMix #lmCaddyCmd{white-space:pre-wrap;word-break:break-all;line-height:1.6}
@@ -390,8 +403,9 @@ body.ro .seg .txt,body.ro .seg .trt{color:var(--tx)}
       <button class="btn pri" id="lmSave">保存</button>
     </div>
     <div id="lmMix" hidden>
-      <b>被浏览器拦了：页面是 HTTPS，模型是 HTTP（混合内容）</b>
-      <div>Chrome 直接拒掉 <code>https://…</code> 页面向 <code>http://内网IP</code> 的请求，报 <code>Mixed Content</code>。下面任选一条：</div>
+      <b id="lmDiagTitle">…</b>
+      <div id="lmDiagBody">…</div>
+      <div class="lmPair" id="lmPair"><span id="lmPairFrom">…</span><span class="ar">→</span><span id="lmPairTo">…</span></div>
       <ol>
         <li><b>Caddy 一行转发成 HTTPS（推荐，三大系统都有包）</b>
           <div class="sub2">安装（检测到你用的是 <span id="lmOsName">…</span>）</div>
@@ -942,6 +956,18 @@ async function lmModels(quiet) {
   return ids;
 }
 /* 会不会被「混合内容」拦掉：HTTPS 页面 + HTTP 的局域网地址 */
+/* 页面是 http 还是 https、模型地址是 localhost 还是局域网 IP、各自协议 */
+function lmFacts(base, proto) {
+  const b = String(base || '').trim();
+  if (!/^https?:\/\//i.test(b)) return null;
+  let u;
+  try { u = new URL(b); } catch (e) { return null; }
+  const pageProto = (proto || location.protocol || '').replace(':', '');
+  const host = u.hostname;
+  const local = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|::1|\[::1\])$/i.test(host) || /^127\./.test(host);
+  const port = u.port || (u.protocol === 'https:' ? '443' : '80');
+  return { base: b, proto: u.protocol.replace(':', ''), host, port, local, pageProto };
+}
 function mixedRisk(base, proto) {
   const b = String(base || '').trim();
   const p = proto || location.protocol;
@@ -1021,11 +1047,68 @@ function installCmd(os) {
 function lmMixCheck() {
   const box = $('#lmMix');
   if (!box) return null;
-  const val = $('#lmBase') ? $('#lmBase').value : LM.base;
-  const risk = mixedRisk(val) || mixedRisk(LM.asrBase);
-  box.hidden = !risk;
-  const f = lmFwdCmd(val) || lmFwdCmd(LM.asrBase);
-  const c = lmCaddyCmd(val) || lmCaddyCmd(LM.asrBase);
+  const val = String(($('#lmBase') ? $('#lmBase').value : LM.base) || '');
+  const asrVal = String(LM.asrBase || '');
+  const main = lmFacts(val);
+  const asr = lmFacts(asrVal);
+  const f = lmFwdCmd(val) || lmFwdCmd(asrVal);
+  const c = lmCaddyCmd(val) || lmCaddyCmd(asrVal);
+  const title = $('#lmDiagTitle'), body = $('#lmDiagBody');
+
+  /* 地址对照：你填的是内网 IP，页面实际要连的是 localhost（转发过去） */
+  const pair = $('#lmPair'), from = $('#lmPairFrom'), to = $('#lmPairTo');
+  let show = false, level = '';
+  if (main) {
+    const pageIsHttps = main.pageProto === 'https';
+    const risky = mixedRisk(val) || mixedRisk(asrVal);
+    if (pageIsHttps && risky) {
+      level = 'warn'; show = true;
+      if (title) title.textContent = '连不上：页面是 HTTPS，模型是 HTTP 内网地址（混合内容，浏览器直接拦）';
+      if (body) body.innerHTML = '当前页面 <code>' + location.origin + '</code> 走 HTTPS，而模型地址 <code>' + main.base + '</code> 是 <b>' +
+        (main.local ? '本机' : '局域网') + ' 明文 HTTP</b>。' + (main.local ? '本机 loopback 一般放行，但端口转发/证书不对仍会失败。' :
+        'Chrome 不允许 HTTPS 页面请求内网 HTTP（<code>Mixed Content</code> / 私网访问），前端无法绕过。') +
+        '<br>做法：<b>地址这里照原样填内网 IP，让 Caddy 在本机把它转成 https://localhost</b>，页面实际连 localhost。下面命令任选一条：';
+      if (pair) {
+        pair.hidden = false;
+        from.innerHTML = '你填的 <code>' + main.base + '</code>';
+        to.innerHTML = '实际连 <code>https://localhost:' + main.port + '/v1</code> <span class="tagx ok">localhost</span> <span class="tagx bad">https→内网 http</span>';
+      }
+    } else if (pageIsHttps && main.local && main.proto === 'http') {
+      level = 'soft'; show = true;
+      if (title) title.textContent = '可以连：页面 HTTPS + 模型 http://localhost 属于允许的例外';
+      if (body) body.innerHTML = '当前页面 <code>' + location.origin + '</code>，模型 <code>' + main.base + '</code> 在<b>本机 loopback</b>，浏览器允许（<code>localhost / 127.0.0.1</code> 不受混合内容限制）。' +
+        '连不上通常是服务没起、端口不对或 CORS 没放行来源。';
+      if (pair) { pair.hidden = false; from.innerHTML = '页面 <code>' + location.origin + '</code>'; to.innerHTML = '连 <code>' + main.base + '</code> <span class="tagx ok">本机</span>'; }
+    } else if (main.proto === 'http' && !main.local) {
+      level = 'soft'; show = true;
+      if (title) title.textContent = '能用，但模型要放行 CORS 来源 ' + location.origin;
+      if (body) body.innerHTML = '当前页面 <code>' + location.origin + '</code>（' + main.pageProto + '），模型 <code>' + main.base + '</code> 是<b>局域网明文 HTTP</b>，没有混合内容问题；' +
+        '但服务端要返回 <code>Access-Control-Allow-Origin: ' + location.origin + '</code>（Ollama 用 <code>OLLAMA_ORIGINS=' + location.origin + '</code> 启动）。' +
+        '若之后把页面搬到 HTTPS 站点，就得改用下面 Caddy 转发到 localhost。';
+      if (pair) {
+        pair.hidden = false;
+        from.innerHTML = '你填的 <code>' + main.base + '</code> <span class="tagx">局域网</span>';
+        to.innerHTML = '页面若走 https，要改成 <code>https://localhost:' + main.port + '/v1</code> <span class="tagx ok">localhost</span>';
+      }
+    } else if (main.pageProto === 'file') {
+      level = 'soft'; show = true;
+      if (title) title.textContent = '用 file:// 打开：模型能连，但"选择本地目录/写回"用不了';
+      if (body) body.innerHTML = '浏览器只让可信页面（https 或 localhost/http）调用目录选择器。跑 <code>python3 -m http.server 8000</code> 后开 <code>http://127.0.0.1:8000/index.html</code> 即可。';
+    } else if (main.proto === 'https' && !main.local) {
+      level = 'soft'; show = true;
+      if (title) title.textContent = 'HTTPS 页面 + HTTPS 模型：直接可用（自签证书除外）';
+      if (body) body.innerHTML = '模型地址 <code>' + main.base + '</code> 也是 HTTPS，不受混合内容限制；自签证书需要执行过 <code>caddy trust</code> / 装过根证书，否则 fetch 会报证书错误。';
+    }
+  } else if (val) {
+    level = 'soft'; show = true;
+    if (title) title.textContent = '地址格式不对：要写成 http://IP:端口/v1';
+    if (body) body.innerHTML = '例如 <code>http://192.168.2.78:9931/v1</code> 或 <code>https://localhost:9931/v1</code>。留空则 AI 功能不可用。';
+  }
+  box.hidden = !show;
+  box.classList.toggle('warn', level === 'warn');
+  box.classList.toggle('soft', level === 'soft');
+  if (pair && !show) pair.hidden = true;
+
   const cmd = $('#lmFwdCmd'), use = $('#lmFwdUse'), port = $('#lmFwdPort'), note = $('#lmFwdNote');
   if (f && cmd) {
     cmd.textContent = f.cmd;
@@ -1047,19 +1130,19 @@ function lmMixCheck() {
       if (alt) alt.textContent = '要装到模型那台机器上？' + others.map(k => OS_CMD[k].name + '：' + OS_CMD[k].cmd).join('　｜　');
     } else {
       nameEl.textContent = '未知系统';
-      inst.textContent = OS_CMD.windows.cmd;            // 兜底给一条，用户按需换
+      inst.textContent = OS_CMD.windows.cmd;
       if (alt) alt.textContent = '其他：macOS ' + OS_CMD.mac.cmd + '　｜　Linux ' + OS_CMD.linux.cmd;
     }
   }
-  const ccmd = $('#lmCaddyCmd'), cport = $('#lmCaddyPort'), cuse = $('#lmCaddyUse');
-  if (c && ccmd) {
-    ccmd.textContent = c.cmd;
-    if (cport) cport.textContent = c.port;
-    if (cuse) cuse.hidden = false;
-  } else if (cuse) {
-    cuse.hidden = true;
+  const cc = $('#lmCaddyCmd'), cu = $('#lmCaddyUse'), cp = $('#lmCaddyPort');
+  if (c && cc) {
+    cc.textContent = c.cmd;
+    if (cp) cp.textContent = c.port;
+    if (cu) cu.hidden = false;
+  } else {
+    if (cu) cu.hidden = true;
   }
-  return risk;
+  return level || null;
 }
 async function lmTest() {
   readLmForm();
@@ -1292,6 +1375,7 @@ async function translateItem(it, opt) {
     LM.cancel = false;
     const el = $('#lmProg'); if (el) el.classList.remove('busy');
     ['#aTrans', '#aAsr'].forEach(sel => { const b = $(sel); if (b) b.disabled = false; });
+    if (typeof lmGate === 'function') lmGate();
   }
 }
 
@@ -1880,7 +1964,7 @@ function langMenu(anchor) {
     items: [
       { label: '中文', fn: () => setUILang('zh') },
       { label: 'English', fn: () => setUILang('en') },
-      { label: 'AI 翻译…', fn: aiLang }
+      { label: LM.base ? 'AI 翻译…' : 'AI 翻译…（先连模型）', fn: aiLang, cls: LM.base ? '' : 'off' }
     ]
   }], 'right');
   Array.from(m.querySelectorAll('button')).slice(0, 2).forEach(b => b.setAttribute('data-no-i18n', ''));
@@ -1917,6 +2001,7 @@ function menuAt(anchor, groups, align) {
       const b = document.createElement('button');
       b.textContent = it.label;
       if (it.dis) b.style.opacity = '.4';
+      if (it.cls) b.classList.add(it.cls);
       b.onclick = () => { closeMenu(); if (!it.dis && it.fn) it.fn(); };
       m.appendChild(b);
     });
@@ -2096,8 +2181,14 @@ function buildAudioShell(it) {
   $('#aFollow').onchange = () => { A.follow = $('#aFollow').checked; };
   $('#aAddCur').onclick = addSegAtCur;
   $('#aExp').onclick = e => menuAt(e.currentTarget, audioExportMenu(it), 'right');
-  if ($('#aTrans')) $('#aTrans').onclick = e => lmMenu(e.currentTarget, it);
-  if ($('#aAsr')) $('#aAsr').onclick = e => asrMenu(e.currentTarget, it);
+  if ($('#aTrans')) $('#aTrans').onclick = e => {
+    if (!LM.base) { toast('还没连上模型：先填服务地址并「测试连接」', 4200); openLM(); return; }
+    lmMenu(e.currentTarget, it);
+  };
+  if ($('#aAsr')) $('#aAsr').onclick = e => {
+    if (!LM.asr && !LM.base) { toast('还没连上模型：转写也走这个服务地址', 4200); openLM(); return; }
+    asrMenu(e.currentTarget, it);
+  };
   if (!RO) $('#aList').oncontextmenu = e => {
     const row = e.target.closest('.seg');
     if (!row) return;
@@ -3579,7 +3670,24 @@ async function bootBundle() {
 const FAB_KEY = 'annotator.fab.v1';
 let aiHist = [], aiBusy = false;
 
+/* 没连上模型时，AI 相关入口统一显示为不可用（仍可点，点了引导去配置） */
+function lmGate() {
+  const on = !!String(LM.base || '').trim();
+  ['#aTrans', '#aAsr'].forEach(sel => {
+    const b = $(sel);
+    if (!b) return;
+    b.classList.toggle('off', !on);
+    if (on) b.removeAttribute('data-gate'); else b.dataset.gate = '1';   /* 仍可点：点了先引导去配置 */
+    b.title = on ? '' : '未连接模型：先点右上「模型」填地址';
+  });
+  const fab = $('#aiFab');
+  if (fab) {
+    fab.classList.toggle('off', !on);
+    fab.title = on ? '和 AI 对话' : '和 AI 对话（未连接模型，点击先配置）';
+  }
+}
 function aiSync() {
+  lmGate();
   const fab = $('#aiFab'), live = fab && fab.querySelector('.live');
   if (live) live.hidden = !LM.base;
   const hint = $('#aiHint');
@@ -3839,8 +3947,8 @@ function startLangWatch() {
 }
 
 window.__ANNOTATOR__ = {
-  version: '1.4.2',
-  mixedRisk, userOS, installCmd, lmFwdCmd, lmFwdToLocal, lmCaddyCmd, lmCaddyUse,
+  version: '1.4.3',
+  mixedRisk, userOS, installCmd, lmFwdCmd, lmFwdToLocal, lmCaddyCmd, lmCaddyUse, lmFacts, lmMixCheck, lmGate,
   ai: { toggle: aiToggle, send: aiSend, newChat: aiNew, get hist() { return aiHist; }, say: aiSay },
   lm: { get config() { return LM; }, translateItem, transcribeItem, transcribeAndTranslate, test: lmTest, models: lmModels, jsonItems, chat: lmChatText },
   i18n: { get lang() { return uiLang; }, get label() { return uiLabel(uiLang); }, get pending() { return pendingLang; }, setUILang, setCustomLang, follow: followBrowserLang, pass: langPass, dict: I18N_EN, cache: () => i18nCache, rows: langRowsToMap },
