@@ -383,6 +383,7 @@ test('转写走独立的转写服务地址（与对话模型不同端口）', as
   await openApp(page);
   await page.locator('#btnModel').click();
   await page.fill('#lmBase', 'http://127.0.0.1:9/v1');          // 对话模型故意指向死端口
+  await page.locator('#lmAdv').evaluate(el => { el.open = true; }); // 转写设置收在「转写与译文（可选）」里
   await page.fill('#lmAsrBase', BASE + '/v1');                   // 转写走 mock
   await page.fill('#lmAsrModel', 'whisper-1');
   await page.fill('#lmModel', 'mock-llama');
@@ -562,7 +563,7 @@ test('混合内容识别：HTTPS 页面 + HTTP 局域网地址会被标红提示
   expect(risk.plain).toBeNull();                                       // 页面本身是 http 就不算混合内容
   expect(risk.tls).toBeNull();                                         // 模型上了 TLS 也没事
   expect(risk.empty).toBeNull();
-  expect(await page.evaluate(() => window.__ANNOTATOR__.version)).toMatch(/^1\.(3|4)\.\d+$/);
+  expect(await page.evaluate(() => window.__ANNOTATOR__.version)).toMatch(/^1\.(3|4|5)\.\d+$/);
 });
 
 test('界面翻译：显示进度并最终收敛到「完成」', async ({ page }) => {
@@ -764,4 +765,56 @@ test('服务地址下方写明页面实际会连哪儿；测试连接有可见�
   await page.locator('#lmRefresh').click();
   await expect(page.locator('#lmStat')).not.toHaveText('', { timeout: 8000 });
   await expect(page.locator('#lmRefresh')).toBeEnabled({ timeout: 8000 });
+});
+
+test('调用日志：每次模型请求都留痕，可按类型过滤并导出 JSON', async ({ page, context }) => {
+  await openApp(page);
+  await page.locator('#btnModel').click();
+  await page.fill('#lmBase', BASE + '/v1');
+  await page.fill('#lmKey', 'test-key');
+  await page.fill('#lmModel', 'mock-llama');
+  await page.locator('#lmSave').click();
+  await expect(page.locator('#lmModal')).toBeHidden();
+
+  // 跑一次段落翻译，产生 translate 日志
+  await page.evaluate(() => window.__ANNOTATOR__.lm.chat(
+    [{ role: 'user', content: '{"items":[{"i":0,"t":"打码"}]}' }],
+    { meta: { kind: 'translate', label: '批次 1 段（测试）' } }
+  ));
+  await expect(page.locator('#lmTraceN')).toHaveText(/^[1-9]\d*$/, { timeout: 20000 });
+
+  await page.locator('#btnModel').click();
+  await page.locator('#lmTrace').click();
+  await expect(page.locator('#trModal')).toBeVisible();
+  const rows = page.locator('#trList .trrow');
+  await expect(rows.first()).toContainText('段落翻译');
+  const before = await rows.count();
+  // 记录里要有地址/模型/耗时，可点开看完整 JSON
+  await rows.first().click();
+  await expect(rows.first().locator('pre')).toContainText('mock-llama');
+  await expect(rows.first().locator('pre')).toContainText('"ms"');
+
+  // 过滤：只留对话 => 空；再切回全部
+  await page.selectOption('#trFilter', 'chat');
+  await expect(page.locator('#trCount')).toContainText('0 /');
+  await page.selectOption('#trFilter', '');
+  await expect(page.locator('#trCount')).toContainText(String(before));
+
+  // 导出 JSON
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#trExport').click()]);
+  const path = await dl.path();
+  const data = JSON.parse(fs.readFileSync(path, 'utf8'));
+  expect(Array.isArray(data.traces)).toBe(true);
+  expect(data.traces[0].kind).toBe('translate');
+});
+
+test('设置面板精简：高级项默认收起，按钮一行给全', async ({ page }) => {
+  await openApp(page);
+  await page.locator('#btnModel').click();
+  await expect(page.locator('#lmModal h2')).toHaveText('模型连接');
+  await expect(page.locator('#lmAdv')).toHaveJSProperty('open', false);   // 转写/译文语言默认收起
+  await expect(page.locator('#lmTrace')).toContainText('调用日志');
+  await expect(page.locator('#lmTest')).toBeVisible();
+  await expect(page.locator('#lmRefresh')).toBeVisible();
+  await expect(page.locator('#lmSave')).toBeVisible();
 });

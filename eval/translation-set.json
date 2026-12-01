@@ -1,0 +1,32 @@
+{
+  "说明": "翻译测评集：ui = 界面短文案（要求简短、无句号、占位符原样）；seg = 录音段落（要求完整、不合并、术语一致）。expect 里是命中任一即可的正则（不区分大小写）。",
+  "target": "en",
+  "ui": [
+    { "id": "ui-01", "src": "导入媒体", "expect": ["import"], "forbid": ["。"] },
+    { "id": "ui-02", "src": "新建画框", "expect": ["box", "frame", "rect"], "forbid": ["。"] },
+    { "id": "ui-03", "src": "打码", "expect": ["blur", "mask", "mosaic"], "forbid": ["。"] },
+    { "id": "ui-04", "src": "导出双语 SRT", "expect": ["srt|subtitle"], "forbid": ["。"] },
+    { "id": "ui-05", "src": "转写并翻译", "expect": ["transcri"], "forbid": ["。"] },
+    { "id": "ui-06", "src": "共 {x} 段，已选 {x} 段", "expect": ["segment"], "keep": ["{x}", "{x}"] },
+    { "id": "ui-07", "src": "搜索原文 / 译文 / 说话人", "expect": ["search"], "forbid": ["。"] },
+    { "id": "ui-08", "src": "连接本地目录", "expect": ["director|folder"], "forbid": ["。"] },
+    { "id": "ui-09", "src": "只在选中时间段生效", "expect": ["time|range|period"], "forbid": ["。"] },
+    { "id": "ui-10", "src": "马赛克强度随区域大小自适应", "expect": ["mosaic|blur|pixel"], "forbid": ["。"] },
+    { "id": "ui-11", "src": "还没有标注", "expect": ["no|empty|yet"], "forbid": ["。"] },
+    { "id": "ui-12", "src": "重放引导", "expect": ["guide|tour|onboard"], "forbid": ["。"] }
+  ],
+  "seg": [
+    { "id": "seg-01", "src": "今天把这一版功能过一遍，重点看三处：导入、标注、导出。", "expect": ["import"], "terms": ["import", "annotat|mark", "export"] },
+    { "id": "seg-02", "src": "先说导入：拖文件进来之后，右侧会按文件类型自动分好类。", "expect": ["import|drag"], "terms": ["import|drag", "file"] },
+    { "id": "seg-03", "src": "标注这块，录音是逐段改文字，视频是画框然后打码。", "expect": ["blur|mosaic|mask"], "terms": ["segment|paragraph", "blur|mosaic|mask"] },
+    { "id": "seg-04", "src": "打码是像素级马赛克，不是盖一层半透明色块，所以要遮小字得把框画准。", "expect": ["mosaic|pixel"], "terms": ["mosaic|pixel", "translucent|transparent"] },
+    { "id": "seg-05", "src": "导出的时候可以只导当前筛选的那几条，也可以整包导出成只读 HTML。", "expect": ["export"], "terms": ["filter", "html"] },
+    { "id": "seg-06", "src": "如果只是给自己看，建议保留原始工程文件，把标注数据一起存到项目目录里。", "expect": ["project"], "terms": ["annotat|mark", "director|folder"] },
+    { "id": "seg-07", "src": "自动生成的 README 会写明每个文件是干什么的，方便以后交接。", "expect": ["readme"], "terms": ["readme", "handover|hand off|transfer"] },
+    { "id": "seg-08", "src": "数字不要改，时间码保持 00:12 这种格式，说话人标签也别翻。", "expect": ["time"], "terms": ["timecode|time code", "speaker"] },
+    { "id": "seg-09", "src": "本周先跑通流程，下周再谈性能，别现在就上并发。", "expect": ["week"], "terms": ["workflow|flow", "performance", "concurren"] },
+    { "id": "seg-10", "src": "接口返回 400 的时候先降级重试一次，还不行就把错误原文弹给用户。", "expect": ["400|error"], "terms": ["400|error", "retry|fallback"] },
+    { "id": "seg-11", "src": "标注文件只有一个 annotations.json，不要给每一项单独建文件。", "expect": ["json"], "terms": ["json", "file"] },
+    { "id": "seg-12", "src": "这段先保留原文，等确认过术语表再统一翻。", "expect": ["glossary|terminolog"], "terms": ["glossary|terminolog"] }
+  ]
+}

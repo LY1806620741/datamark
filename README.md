@@ -52,6 +52,10 @@
 
 模型跑在你自己机器上，文字不出内网。
 
+面板很薄：地址、模型、Key 三格，加上「测试连接 / 拉取模型 / 调用日志 / 保存」一行；转写地址、转写模型、译文语言收在最下面「转写与译文（可选）」，平时不用展开。
+
+**API Key 只存在你本机浏览器**（localStorage），不进仓库、不进导出包。这个页面是公开托管的，别把自己的 Key 写进源码。
+
 连不上按顺序查：① 服务在跑、端口对；② CORS 放行本站来源（llama-server 默认 `--cors-origins *`，Ollama 需设 `OLLAMA_ORIGINS` 后重启）；③ 首次调用浏览器会问「允许访问本地网络」，点允许。
 
 **在线版连局域网模型会被拦**：线上页是 `https://`，浏览器禁止它请求 `http://192.168.x.x`（控制台报 `Mixed Content`），这不是工具的问题。三条路：
@@ -63,6 +67,34 @@
 - 上层套个 HTTPS 隧道：Cloudflare Tunnel、`ngrok http 9931`、`tailscale serve`。
 
 别用 `file://` 双击打开：那不是可信上下文，浏览器会关掉「选本地目录」。
+
+## 可追溯：调用日志
+
+面板里的「调用日志 N」点开就是一份本地调用记录，每次向模型发请求都留一条：
+
+- 时间、任务类型（AI 对话 / 段落翻译 / 界面翻译 / 转写）、模型名、流式与否
+- 耗时、首字延迟（ttfb）、请求字符数、响应字符数
+- 结果片段；失败时记错误原文
+- 段落翻译会把 trace id 挂在对应段落上（`segments[].trTrace`），在 `annotations.json` 里能反查到是哪次请求翻的
+
+可按类型过滤、点一行展开完整 JSON、导出成 `model-traces-*.json`、清空。只存 localStorage（最多 400 条），不上传。
+
+## 翻译怎么才稳、才快
+
+1. **先建测评集**：`eval/translation-set.json` 里有 12 条界面文案 + 12 段录音原文，每条带 `expect`（命中任一关键词就算对）、`keep`（占位符/数字必须保留）、`forbid`（界面文案不许带句号）、`terms`（术语必须出现）。
+2. **跑分**：`npm run eval`，用环境变量指向你的模型（Key 只放环境变量，别提交）：
+
+```bash
+LM_BASE=http://127.0.0.1:8080/v1 LM_MODEL=qwen2.5-7b-instruct LM_KEY=sk-xxx \
+  npm run eval -- --prompt A --batch 30 --out eval/report-A.json
+```
+
+输出 `coverage`（译出条数占比）、`passRate`（逐条合格率）、`termHitRate`（术语命中）、`firstBatchMs`、`totalMs`。达标线建议 **coverage ≥ 90%、passRate ≥ 70%**。
+
+3. **调提示词**：`tools/eval-translate.mjs` 里内置 A/B 两套（A = 严格 JSON + 术语表，B = 少规则 + 例子驱动）。改 `--prompt B` 对比，或者直接改 `PROMPTS` 里的 `sys` 再跑，用同一套集子反复刷，别凭手感。
+4. **调批大小**：`--batch 30` 一次 30 条最平衡；掉条严重就降到 12；模型强（32B 以上）可以到 40。
+5. **实测经验**：整批一次发的术语一致性最好；420 条一次性发会截断、也会让首字更久——所以应用里是「≤40 段整批，超出 20 段一批」，界面文案 12/30 一批、并发 3、失败拆 6 条重试。
+6. **纯数字不送模型**：计数器的「7」「18」这种每次变化都发一次请求只会拖慢，现在直接跳过。
 
 ## 界面语言
 
@@ -103,7 +135,8 @@
 ```bash
 npm start                 # 零依赖静态服务，默认 4180
 npm install && npx playwright install chromium
-npm test                  # 32 条端到端用例（含 mock 的 /v1 模型接口）
+npm test                  # 34 条端到端用例（含 mock 的 /v1 模型接口）
+npm run eval -- --prompt A --batch 30   # 翻译测评（需 LM_BASE/LM_MODEL，可选 LM_KEY）
 ```
 
 推送 `dev` 会自动跑 CI（`.github/workflows/ci.yml`）并由 `pages.yml` 发布 Pages（Settings → Pages → Source 选 **GitHub Actions**）。

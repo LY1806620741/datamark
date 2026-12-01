@@ -107,11 +107,24 @@ media-annotator/
 ├── README.md                  # 使用者文档
 ├── need.md                    # 本需求文档
 ├── docs/                      # README 截图
+├── eval/
+│   ├── translation-set.json   # 翻译测评集（12 界面 + 12 段落，带 expect/keep/forbid/terms）
+│   └── report-*.json          # 跑分报告（本地生成，已 gitignore）
+├── tools/
+│   └── eval-translate.mjs     # 测评脚本（A/B 提示词、批大小、coverage/passRate/术语命中）
 ├── tests/
-│   ├── annotator.spec.js      # 24 条端到端用例
+│   ├── annotator.spec.js      # 34 条端到端用例
 │   ├── server.mjs             # 零依赖静态服务器 + 假 /v1 模型接口
 │   └── fixtures/demo.mp4      # 测试素材
 ├── playwright.config.js
 ├── package.json
 └── .github/workflows/{ci.yml,pages.yml}
 ```
+
+## 十、v1.5.0 增补（设置精简 / 调用日志 / 测评集）
+
+- **设置面板精简**：标题「模型连接」，说明压成一行；服务地址→实际请求→模型/Key 三格；按钮一行「测试连接 / 拉取模型 / 调用日志 N / 保存」；转写地址、转写模型、译文语言收进 `<details id="lmAdv">`，默认收起。
+- **调用日志（trace）**：`annotator.trace.v1` 存最近 400 条，记录 kind（chat/translate/ui/asr）、时间、模型、stream、ms、ttfb、reqChars、resChars、响应片段、错误。面板「调用日志 N」打开 `#trModal`：按类型过滤、展开看完整 JSON、导出、清空；段落翻译把 trace id 写进 `segments[].trTrace`，随 `annotations.json` 落盘可反查。
+- **修掉的旧 bug**：① 界面翻译把计数器「7」「8」当文案反复送模型，导致进度永远停在「完成 1 条」、胶囊不收起——现在纯数字/符号/单字符直接跳过；② 进度改按「已落地译文的节点」统计，不再查缓存。
+- **翻译测评集**：`eval/translation-set.json` + `tools/eval-translate.mjs`，`npm run eval` 出 coverage / passRate / termHitRate / firstBatchMs；提示词 A（严格 JSON+术语表）/B（例子驱动）可对比，用来把「翻得对不对」变成可量化指标。
+- **Key 不入库**：用户提供的 API Key 只走输入框（localStorage）或测评脚本的环境变量 `LM_KEY`，仓库与 Pages 页面里不出现。

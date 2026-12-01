@@ -245,6 +245,24 @@ main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 #lmMix .useLine .on{border-color:var(--acc);color:var(--acc)}
 #lmMix code{background:#0d1116;border:1px solid var(--line2);border-radius:3px;padding:1px 5px;font-size:11.5px}
 .lmstat{font-size:12px;color:var(--tx2);margin-top:8px;min-height:18px;white-space:pre-wrap;word-break:break-word}
+.lmdet{margin-top:12px;font-size:12px;color:var(--tx3)}
+.lmdet summary{cursor:pointer;padding:5px 0;color:var(--tx2)}
+.lmdet[open] summary{color:var(--acc)}
+.lmdet .lmrow label{color:var(--tx3)}
+.trbar{display:flex;gap:8px;align-items:center;margin:10px 0 8px;flex-wrap:wrap}
+.trbar .muted{font-size:11.5px;color:var(--tx3)}
+#trList{max-height:min(58vh,520px);overflow:auto;border:1px solid var(--line);border-radius:6px;background:#0d1116}
+.trrow{padding:8px 10px;border-bottom:1px solid var(--line);font-size:11.5px;cursor:pointer}
+.trrow:last-child{border-bottom:0}
+.trrow:hover{background:#121821}
+.trrow .h{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.trrow .k{font-weight:600;color:var(--tx2)}
+.trrow .ms{color:var(--tx3)}
+.trrow .okx{color:var(--green)}
+.trrow .errx{color:var(--red)}
+.trrow .sm{color:var(--tx3);flex:1;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trrow pre{display:none;margin:6px 0 0;padding:8px;background:#080b10;border:1px solid var(--line2);border-radius:4px;white-space:pre-wrap;word-break:break-all;font-size:11px;max-height:220px;overflow:auto}
+.trrow.open pre{display:block}
 .addyline{margin:-4px 0 10px 114px;font-size:11.5px;color:var(--tx3);line-height:1.7}
 .addyline code{background:#0d1116;border:1px solid var(--line2);border-radius:3px;padding:1px 5px;font-size:11px}
 .addyline.warn{color:#e9b06a}
@@ -284,7 +302,7 @@ body.ro .seg .txt,body.ro .seg .trt{color:var(--tx)}
       <rect x="2.5" y="6" width="14" height="12" rx="2"/><path d="M16.5 10.5 21 8v8l-4.5-2.5"/>
     </svg>
     <h1>音视频标注台</h1>
-    <span class="tag">v1.4 · 纯前端 · 无后端</span>
+    <span class="tag">v1.5 · 纯前端 · 无后端</span>
   </div>
   <div class="proj">
     <span class="lbl">项目</span>
@@ -387,30 +405,52 @@ body.ro .seg .txt,body.ro .seg .trt{color:var(--tx)}
   <div class="aifoot"><textarea id="aiIn" rows="1" placeholder="问点什么…（Enter 发送，Shift+Enter 换行）"></textarea><button class="btn pri" id="aiSend">发送</button></div>
   <div id="aiHint"></div>
 </div>
+<div class="modal" id="trModal" hidden>
+  <div class="box">
+    <button class="btn sm close" id="trClose">关闭</button>
+    <h2>调用日志</h2>
+    <div class="sub">每次向模型发请求都留一条：时间、任务、实际地址、模型、耗时、状态、请求与响应片段。只存本机 localStorage，不上传。</div>
+    <div class="trbar">
+      <select class="inp sm" id="trFilter">
+        <option value="">全部</option><option value="chat">AI 对话</option><option value="translate">段落翻译</option><option value="ui">界面翻译</option><option value="asr">转写</option>
+      </select>
+      <button class="btn sm" id="trExport">导出 JSON</button>
+      <button class="btn sm" id="trClear">清空</button>
+      <span class="grow"></span><span id="trCount" class="muted"></span>
+    </div>
+    <div id="trList"></div>
+  </div>
+</div>
+
 <div class="modal" id="lmModal" hidden>
   <div class="box">
     <button class="btn sm close" id="lmClose">关闭</button>
-    <h2>本机 / 局域网模型</h2>
-    <div class="sub">只要是 OpenAI 兼容服务就能接：llama.cpp（llama-server）、Ollama、LM Studio、vLLM 等。地址可填本机 <code>http://127.0.0.1:8080/v1</code>，也可填局域网 <code>http://192.168.1.20:8080/v1</code>。工具本身仍然零依赖、无后端。</div>
+    <h2>模型连接</h2>
+    <div class="sub">OpenAI 兼容即可：llama.cpp / Ollama / LM Studio / vLLM。地址填本机或内网都行。</div>
 
     <div class="lmrow"><label>服务地址</label><input class="inp" id="lmBase" spellcheck="false" placeholder="http://127.0.0.1:8080/v1"></div>
     <div class="addyline" id="lmAddrHint"></div>
-    <div class="lmrow"><label>API Key（可空）</label><input class="inp" id="lmKey" spellcheck="false" placeholder="留空则不带 Authorization"></div>
-    <div class="lmrow"><label>对话模型</label><input class="inp" id="lmModel" spellcheck="false" list="lmModelList" placeholder="留空就用列表里的第一个"><datalist id="lmModelList"></datalist></div>
-    <div class="lmrow"><label>转写服务地址</label><input class="inp" id="lmAsrBase" spellcheck="false" placeholder="留空沿用上面的地址，如 http://127.0.0.1:8081/v1"></div>
-    <div class="lmrow"><label>转写模型</label><input class="inp" id="lmAsrModel" spellcheck="false" placeholder="whisper-1"></div>
-    <div class="lmrow"><label>转写语言（可空）</label><input class="inp" id="lmAsrLang" spellcheck="false" placeholder="zh / en，留空由模型自判"></div>
-    <div class="lmrow"><label>译文语言</label><select class="inp" id="lmLang">
-      <option value="zh">简体中文</option><option value="en">English</option><option value="ja">日本語</option><option value="ko">한국어</option>
-    </select></div>
+    <div class="lmrow two"><label>模型</label><input class="inp" id="lmModel" spellcheck="false" list="lmModelList" placeholder="留空用列表第一个"><datalist id="lmModelList"></datalist></div>
+    <div class="lmrow"><label>API Key</label><input class="inp" id="lmKey" spellcheck="false" type="password" autocomplete="off" placeholder="可空；只存在本机浏览器"></div>
 
     <div class="lmact">
-      <button class="btn sm" id="lmRefresh">拉取模型列表</button>
       <button class="btn sm" id="lmTest">测试连接</button>
+      <button class="btn sm" id="lmRefresh">拉取模型</button>
       <span class="grow"></span>
+      <button class="btn sm" id="lmTrace">调用日志 <b id="lmTraceN">0</b></button>
       <button class="btn pri" id="lmSave">保存</button>
     </div>
     <div class="lmstat" id="lmStat"></div>
+
+    <details class="lmdet" id="lmAdv">
+      <summary>高级设置（转写 / 译文语言）</summary>
+      <div class="lmrow"><label>转写地址</label><input class="inp" id="lmAsrBase" spellcheck="false" placeholder="留空沿用上面的地址，如 http://127.0.0.1:8081/v1"></div>
+      <div class="lmrow"><label>转写模型</label><input class="inp" id="lmAsrModel" spellcheck="false" placeholder="whisper-1"></div>
+      <div class="lmrow"><label>转写语言</label><input class="inp" id="lmAsrLang" spellcheck="false" placeholder="zh / en，留空自判"></div>
+      <div class="lmrow"><label>译文语言</label><select class="inp" id="lmLang">
+        <option value="zh">简体中文</option><option value="en">English</option><option value="ja">日本語</option><option value="ko">한국어</option>
+      </select></div>
+    </details>
     <div id="lmMix" hidden>
       <b id="lmDiagTitle">…</b>
       <div id="lmDiagBody">…</div>
@@ -867,6 +907,62 @@ function saveLM() {
 }
 loadLM();
 
+/* ---------- 调用日志（trace）：每次模型请求一条，可追溯、可导出 ---------- */
+const TRACE_KEY = 'annotator.trace.v1';
+const TRACE_MAX = 400;
+let TRACES = [];
+function traceLoad() { try { const v = JSON.parse(localStorage.getItem(TRACE_KEY) || '[]'); TRACES = Array.isArray(v) ? v : []; } catch (e) { TRACES = []; } }
+function traceSave() { try { localStorage.setItem(TRACE_KEY, JSON.stringify(TRACES.slice(-TRACE_MAX))); } catch (e) { } }
+function traceBadge() {
+  const n = $('#lmTraceN');
+  if (n) n.textContent = String(TRACES.length);
+}
+function traceAdd(rec) {
+  TRACES.push(rec);
+  if (TRACES.length > TRACE_MAX) TRACES = TRACES.slice(-TRACE_MAX);
+  traceSave();
+  traceBadge();
+  if ($('#trModal') && !$('#trModal').hidden) renderTrace();
+  return rec.id;
+}
+function traceId() { return 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function traceSnip(x, n) { const t = String(x || ''); return t.length > (n || 400) ? t.slice(0, n || 400) + '…' : t; }
+const TRACE_KIND = { chat: 'AI 对话', translate: '段落翻译', ui: '界面翻译', asr: '转写' };
+function renderTrace() {
+  const list = $('#trList');
+  if (!list) return;
+  const filter = ($('#trFilter') || {}).value || '';
+  const rows = TRACES.slice().reverse().filter(r => !filter || r.kind === filter);
+  $('#trCount') && ($('#trCount').textContent = rows.length + ' / ' + TRACES.length + ' 条');
+  list.innerHTML = '';
+  if (!rows.length) { list.innerHTML = '<div class="trrow"><span class="ms">还没有记录：连上模型做一次翻译或对话就会出现。</span></div>'; return; }
+  rows.forEach(r => {
+    const d = document.createElement('div');
+    d.className = 'trrow';
+    const when = new Date(r.at).toLocaleTimeString('zh-CN', { hour12: false });
+    const dt = new Date(r.at).toLocaleDateString('zh-CN');
+    d.innerHTML = '<div class="h"><span class="k">' + (TRACE_KIND[r.kind] || r.kind) + '</span>' +
+      '<span class="ms">' + dt + ' ' + when + '</span>' +
+      '<span class="' + (r.ok ? 'okx' : 'errx') + '">' + (r.ok ? 'ok' : '失败') + '</span>' +
+      '<span class="ms">' + (r.ms != null ? (r.ms + 'ms') : '') + (r.ttfb ? ('（首字 ' + r.ttfb + 'ms）') : '') + '</span>' +
+      '<span class="sm">' + escapeHtml(r.label || '') + '</span></div>' +
+      '<pre>' + escapeHtml(JSON.stringify(r, null, 2)) + '</pre>';
+    d.onclick = () => d.classList.toggle('open');
+    list.appendChild(d);
+  });
+}
+function escapeHtml(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function trExport() {
+  const blob = new Blob([JSON.stringify({ app: 'annotator', version: (window.__ANNOTATOR__ || {}).version, exportedAt: new Date().toISOString(), traces: TRACES }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'model-traces-' + Date.now() + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast('已导出 ' + TRACES.length + ' 条日志');
+}
+traceLoad();
+
 /* 复制：https 页面走 clipboard API；http/老浏览器/无权限时退回 execCommand，
    并给出可视的"已复制"提示 —— 不能只在 console 里失败。 */
 async function copyText(t) {
@@ -980,6 +1076,7 @@ function lmStatus(msg, kind) {
   el.className = 'lmstat' + (kind ? ' ' + kind : '');
 }
 function openLM() {
+  traceBadge();
   if (RO) return;
   $('#lmBase').value = LM.base || 'http://127.0.0.1:8080/v1';
   $('#lmKey').value = LM.key || '';
@@ -1321,7 +1418,25 @@ function jsonItems(txt) {
 async function lmChatText(messages, opt) {
   const o = Object.assign({ stream: true, temperature: 0.2, timeout: 180000 }, opt || {});
   const body = { model: LM.model || 'default', temperature: o.temperature, stream: !!o.stream, messages };
-  const res = await lmFetch('/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, o.timeout);
+  const meta = o.meta || {};
+  const rec = { id: traceId(), kind: meta.kind || 'chat', label: meta.label || '', at: Date.now(), model: body.model, stream: !!o.stream };
+  const t0 = performance.now();
+  let ttfb = 0, reqChars = JSON.stringify(messages).length;
+  const finish = (ok, extra) => {
+    rec.ok = ok;
+    rec.ms = Math.round(performance.now() - t0);
+    rec.ttfb = ttfb ? Math.round(ttfb) : undefined;
+    rec.reqChars = reqChars;
+    Object.assign(rec, extra || {});
+    traceAdd(rec);
+  };
+  let res;
+  try {
+    res = await lmFetch('/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, o.timeout);
+  } catch (e) {
+    finish(false, { err: String(e.message || e) });
+    throw e;
+  }
   const ct = String((res.headers && res.headers.get('content-type')) || '');
   if (ct.indexOf('event-stream') >= 0 && res.body && res.body.getReader) {
     const rd = res.body.getReader(), dec = new TextDecoder();
@@ -1341,17 +1456,19 @@ async function lmChatText(messages, opt) {
           const j = JSON.parse(d);
           const c0 = ((j.choices || [])[0] || {});
           const piece = (c0.delta && (c0.delta.content || c0.delta.reasoning_content)) || (c0.message && c0.message.content) || c0.text || '';
-          if (piece) { acc += piece; if (o.onText) o.onText(acc); }
+          if (piece) { if (!ttfb) ttfb = performance.now() - t0; acc += piece; if (o.onText) o.onText(acc); }
         } catch (e) { }
       }
     }
     if (!acc) acc = '';
+    finish(true, { resChars: acc.length, res: traceSnip(acc, 300) });
     return acc;
   }
   const js = await res.json();
   const c0 = ((js.choices || [])[0] || {});
   const txt = String((c0.message && c0.message.content) || c0.text || (js.message && js.message.content) || '');
   if (o.onText) o.onText(txt);
+  finish(true, { resChars: txt.length, res: traceSnip(txt, 300), usage: js.usage || undefined });
   return txt;
 }
 async function itemBlob(it) {
@@ -1414,6 +1531,7 @@ async function translateItem(it, opt) {
     const applied = new Set();
     let okN = 0;
     const sysMsgs = [{ role: 'system', content: sys }, { role: 'user', content: JSON.stringify(batch.map((x, i) => ({ i, t: (x.text || '').trim() }))) }];
+    const segIds = batch.map(x => x.id).join(',');
     const take = (acc) => {
       jsonItems(acc).forEach(row => {
         const idx = Number(row.i);
@@ -1430,7 +1548,12 @@ async function translateItem(it, opt) {
     };
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        await lmChatText(sysMsgs, { stream: true, temperature: 0.2, timeout: 180000, onText: take });
+        await lmChatText(sysMsgs, {
+          stream: true, temperature: 0.2, timeout: 180000, onText: take,
+          meta: { kind: 'translate', label: '批次 ' + batch.length + ' 段（' + segIds.slice(0, 80) + '）' }
+        });
+        const tid = (TRACES[TRACES.length - 1] || {}).id;
+        applied.forEach(idx => { if (batch[idx]) batch[idx].trTrace = tid; });
         if (applied.size) return { ok: okN, got: true };
       } catch (e) {
         lastErr = e;
@@ -1478,6 +1601,7 @@ async function transcribeItem(it, mode) {
   const blob = await itemBlob(it);
   if (!blob) { toast('这一项还没有音频文件：先「载入 / 更换音频」，或连接目录后重试'); return false; }
   LM.cancel = false;
+  const trT0 = performance.now();
   lmProg('转写中…（长音频要等一会儿）', true);
   try {
     const fd = new FormData();
@@ -1522,10 +1646,12 @@ async function transcribeItem(it, mode) {
     renderSegs(); queueSave();
     toast('转写完成：' + segs.length + ' 段' + (mode === 'append' ? '（已追加到末尾）' : ''), 3600);
     lmProg('转写完成 ' + segs.length + ' 段', false);
+    traceAdd({ id: traceId(), kind: 'asr', label: '转写 ' + segs.length + ' 段（' + (mode === 'append' ? '追加' : '替换') + '）', at: Date.now(), ok: true, ms: Math.round(performance.now() - trT0), model: LM.asr || 'whisper-1', res: traceSnip(segs.map(x => x.text).join(' / '), 300) });
     return true;
   } catch (e) {
     toast(String(e.message || e), 7000);
     lmProg('转写失败', false);
+    traceAdd({ id: traceId(), kind: 'asr', label: '转写失败', at: Date.now(), ok: false, ms: Math.round(performance.now() - trT0), model: LM.asr || 'whisper-1', err: String(e.message || e) });
     return false;
   } finally {
     LM.cancel = false;
@@ -1613,6 +1739,17 @@ function bindLM() {
     el.onclick = () => copyWithToast(el.textContent, '命令');
   });
   $('#lmTest').onclick = lmTest;
+  const trb = $('#lmTrace');
+  if (trb) trb.onclick = () => { $('#lmModal').hidden = true; $('#trModal').hidden = false; renderTrace(); };
+  const trc = $('#trClose');
+  if (trc) trc.onclick = () => { $('#trModal').hidden = true; $('#lmModal').hidden = false; };
+  const trf = $('#trFilter');
+  if (trf) trf.onchange = renderTrace;
+  const tre = $('#trExport');
+  if (tre) tre.onclick = trExport;
+  const trx = $('#trClear');
+  if (trx) trx.onclick = () => { if (confirm('清空全部调用日志？')) { TRACES = []; traceSave(); traceBadge(); renderTrace(); toast('日志已清空'); } };
+  traceBadge();
   $('#lmSave').onclick = () => {
     readLmForm(); saveLM(); $('#lmModal').hidden = true;
     const p2 = lmPlan();
@@ -1694,6 +1831,7 @@ const I18N_EN = {
   '已自动保存': 'Saved',
   '已写入目录': 'Written to folder',
   '＋ 当前位置加段': '＋ Add at cursor',
+  'v1.5 · 纯前端 · 无后端': 'v1.5 · pure front-end · no backend',
   'v1.4 · 纯前端 · 无后端': 'v1.4 · pure front-end · no backend',
   '数据只保存在本机浏览器，不上传任何服务器。媒体文件存在本地库中，刷新即可继续。': 'Saved in this browser only — nothing is uploaded. Media stays in the local store; reload to continue.',
   '检测存储…': 'Checking storage…',
@@ -1815,6 +1953,7 @@ function langScan() {
     if (rec && cur !== rec.orig && String(cur).trim() !== rec.applied) { rec.orig = cur; rec.applied = null; }
     const raw = String(rec ? rec.orig : cur || '').trim();
     if (!raw) return;
+    if (raw.length < 2 || !/\p{L}/u.test(raw)) return;   /* 纯数字/符号（0、7、18、—）不翻：计数器一变就重发请求 */
     const hit = i18nLookup(raw, uiLang);
     if (!hit) { if (raw.length <= UI_INLINE_MAX) todo.push({ node, attr, raw }); return; }
     if (String(cur).trim() === hit) return;              /* 已经是译文：不动，避免来回抖动 */
@@ -1930,7 +2069,10 @@ async function langTranslateBatch(list) {
     });
     apply(map);
   };
-  const txt = await lmChatText(msgs, { stream: true, temperature: 0, timeout: 60000, onText: take });
+  const txt = await lmChatText(msgs, {
+    stream: true, temperature: 0, timeout: 60000, onText: take,
+    meta: { kind: 'ui', label: '界面 ' + list.length + ' 条（' + uiLabel(uiLang) + '）' }
+  });
   apply(langRowsToMap(txt, list));
   return out;
 }
@@ -1963,7 +2105,10 @@ async function langPass() {
       langPending = total;
       i18nProg('AI 翻译界面 0/' + total + '（' + uiLabel(uiLang) + '）', 0, true);
 
-      const countDone = () => queue.filter(q => String(i18nLookup(q.raw, uiLang) || '').trim()).length;
+      const countDone = () => queue.filter(q => {
+        const r = langRecall(q.node, q.attr);
+        return !!(r && String(r.applied || '').trim());
+      }).length;
       /* 小批 + 并发：单批 30 条，模型吐得动、也不容易截断；三个 batch 同时跑，首屏更快 */
       const batches = [];
       let first = true;
@@ -3860,6 +4005,8 @@ async function aiSend() {
   aiHist.push({ role: 'user', content: text });
   aiBusy = true;
   const send = $('#aiSend'); if (send) send.disabled = true;
+  const chatT0 = performance.now();
+  let chatFirst = 0;
   const bubble = aiSay('bot', '');
   const reasonEl = document.createElement('div');
   reasonEl.className = 'aiReason';
@@ -3916,9 +4063,9 @@ async function aiSend() {
             const dl = c0.delta || c0.message || {};
             /* 推理模型（Qwen3 等）先吐 reasoning_content，正文最后才来：
                把它当"思考过程"实时显示，否则整段时间屏幕上是空白的 */
-            if (dl.reasoning_content) { think += dl.reasoning_content; paint(); }
+            if (dl.reasoning_content) { think += dl.reasoning_content; if (!chatFirst) chatFirst = performance.now() - chatT0; paint(); }
             const t = dl.content || '';
-            if (t) { acc += t; paint(); }
+            if (t) { if (!chatFirst) chatFirst = performance.now() - chatT0; acc += t; paint(); }
           } catch (e) { }
         }
       }
@@ -3938,11 +4085,13 @@ async function aiSend() {
       if (think) { reasonEl.hidden = false; reasonEl.textContent = think; }
       if (acc) aiHist.push({ role: 'assistant', content: acc });
     }
+    traceAdd({ id: traceId(), kind: 'chat', label: '问：' + traceSnip(text, 60), at: Date.now(), ok: true, ms: Math.round(performance.now() - chatT0), ttfb: chatFirst ? Math.round(chatFirst) : undefined, model: LM.model || 'default', resChars: acc.length, res: traceSnip(acc, 300) });
   } catch (e) {
     clearInterval(timer);
     if (cur.parentNode) cur.remove();
     bubble.className = 'aiMsg err';
     bubble.textContent = String(e.message || e);
+    traceAdd({ id: traceId(), kind: 'chat', label: '问：' + traceSnip(text, 60), at: Date.now(), ok: false, ms: Math.round(performance.now() - chatT0), model: LM.model || 'default', err: String(e.message || e) });
   } finally {
     aiBusy = false;
     const b = $('#aiMsgs'); if (b) b.scrollTop = b.scrollHeight;
@@ -4049,10 +4198,11 @@ function startLangWatch() {
 }
 
 window.__ANNOTATOR__ = {
-  version: '1.4.6',
+  version: '1.5.0',
   mixedRisk, userOS, installCmd, lmFwdCmd, lmFwdToLocal, lmCaddyCmd, lmCaddyUse, lmFacts, lmMixCheck, lmGate, lmPlan, copyText,
   ai: { toggle: aiToggle, send: aiSend, newChat: aiNew, get hist() { return aiHist; }, say: aiSay },
   lm: { get config() { return LM; }, translateItem, transcribeItem, transcribeAndTranslate, test: lmTest, models: lmModels, jsonItems, chat: lmChatText },
+  trace: { get all() { return TRACES; }, add: traceAdd, render: renderTrace, clear() { TRACES = []; traceSave(); traceBadge(); renderTrace(); }, export: trExport },
   i18n: { get lang() { return uiLang; }, get label() { return uiLabel(uiLang); }, get pending() { return pendingLang; }, setUILang, setCustomLang, follow: followBrowserLang, pass: langPass, dict: I18N_EN, cache: () => i18nCache, rows: langRowsToMap },
   get project() { return P; },
   isRO: () => RO,
