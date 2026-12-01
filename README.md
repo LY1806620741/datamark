@@ -77,7 +77,14 @@
 - 结果片段；失败时记错误原文
 - 段落翻译会把 trace id 挂在对应段落上（`segments[].trTrace`），在 `annotations.json` 里能反查到是哪次请求翻的
 
-可按类型过滤、点一行展开完整 JSON、导出成 `model-traces-*.json`、清空。只存 localStorage（最多 400 条），不上传。
+可按类型过滤、点一行展开完整 JSON、导出成 `model-traces-*.json`、清空。
+
+**记多少、怎么不撑爆**：
+
+- 默认只存摘要——系统提示前 600 字（`sys`，调提示词时最要紧）、请求/响应片段、地址、耗时。
+- 勾「记录完整请求」后，成功记录也存完整 `messages`（每条截 4000 字）；请求**失败时无论开关都会自动存完整请求**，出错能原样复现。
+- 两条上限同时生效：`400 条` 与 `512KB`。超了从最老的开始丢；localStorage 配额真满时先扔掉大字段，还不进就只留最近 20 条。面板实时显示「占用 xKB / 512KB」，随时可「清空」。
+- 转写不走 JSON 请求，日志里记服务地址、模型、语言、文件名与字节数，音频二进制不入库。
 
 ## 翻译怎么才稳、才快
 
@@ -135,7 +142,7 @@ LM_BASE=http://127.0.0.1:8080/v1 LM_MODEL=qwen2.5-7b-instruct LM_KEY=sk-xxx \
 ```bash
 npm start                 # 零依赖静态服务，默认 4180
 npm install && npx playwright install chromium
-npm test                  # 34 条端到端用例（含 mock 的 /v1 模型接口）
+npm test                  # 36 条端到端用例（含 mock 的 /v1 模型接口）
 npm run eval -- --prompt A --batch 30   # 翻译测评（需 LM_BASE/LM_MODEL，可选 LM_KEY）
 ```
 

@@ -128,3 +128,9 @@ media-annotator/
 - **修掉的旧 bug**：① 界面翻译把计数器「7」「8」当文案反复送模型，导致进度永远停在「完成 1 条」、胶囊不收起——现在纯数字/符号/单字符直接跳过；② 进度改按「已落地译文的节点」统计，不再查缓存。
 - **翻译测评集**：`eval/translation-set.json` + `tools/eval-translate.mjs`，`npm run eval` 出 coverage / passRate / termHitRate / firstBatchMs；提示词 A（严格 JSON+术语表）/B（例子驱动）可对比，用来把「翻得对不对」变成可量化指标。
 - **Key 不入库**：用户提供的 API Key 只走输入框（localStorage）或测评脚本的环境变量 `LM_KEY`，仓库与 Pages 页面里不出现。
+
+## 十一、v1.5.1 增补（日志可复现 / 防缓存爆炸）
+
+- **完整上下文按需**：默认只留 `sys`（系统提示 600 字）+ 请求/响应片段；勾选「记录完整请求」才存全部 `messages`（每条 4000 字）；**失败自动全量抓取**。
+- **双上限裁剪**：400 条 + 512KB，超预算从最老丢；`QuotaExceeded` 时先剥 `req/resFull`，再退化为最近 20 条，UI 实时显示占用。
+- **可清可导**：`#trClear` 一键清空，`#trExport` 导出全量 JSON（含 `req`），便于贴给模型复盘。

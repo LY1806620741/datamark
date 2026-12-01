@@ -250,7 +250,9 @@ main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 .lmdet[open] summary{color:var(--acc)}
 .lmdet .lmrow label{color:var(--tx3)}
 .trbar{display:flex;gap:8px;align-items:center;margin:10px 0 8px;flex-wrap:wrap}
-.trbar .muted{font-size:11.5px;color:var(--tx3)}
+.trbar .muted{font-size:11.5px;color:var(--tx3);white-space:nowrap}
+.trchk{display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--tx3);cursor:pointer;user-select:none}
+.trchk input{margin:0}
 #trList{max-height:min(58vh,520px);overflow:auto;border:1px solid var(--line);border-radius:6px;background:#0d1116}
 .trrow{padding:8px 10px;border-bottom:1px solid var(--line);font-size:11.5px;cursor:pointer}
 .trrow:last-child{border-bottom:0}
@@ -416,7 +418,8 @@ body.ro .seg .txt,body.ro .seg .trt{color:var(--tx)}
       </select>
       <button class="btn sm" id="trExport">导出 JSON</button>
       <button class="btn sm" id="trClear">清空</button>
-      <span class="grow"></span><span id="trCount" class="muted"></span>
+      <label class="trchk" title="默认只存摘要：系统提示 600 字 + 请求/响应片段；勾上才存完整 messages，占空间大但能复现问题"><input type="checkbox" id="trFull"> 记录完整请求</label>
+      <span class="grow"></span><span id="trCount" class="muted"></span><span id="trSize" class="muted"></span>
     </div>
     <div id="trList"></div>
   </div>
@@ -909,10 +912,40 @@ loadLM();
 
 /* ---------- 调用日志（trace）：每次模型请求一条，可追溯、可导出 ---------- */
 const TRACE_KEY = 'annotator.trace.v1';
-const TRACE_MAX = 400;
+const TRACE_FULL_KEY = 'annotator.trace.full';
+const TRACE_MAX = 400;                      /* 条数上限 */
+const TRACE_BUDGET = 512 * 1024;            /* 字符预算≈512KB：条数和字节两条线都裁 */
 let TRACES = [];
-function traceLoad() { try { const v = JSON.parse(localStorage.getItem(TRACE_KEY) || '[]'); TRACES = Array.isArray(v) ? v : []; } catch (e) { TRACES = []; } }
-function traceSave() { try { localStorage.setItem(TRACE_KEY, JSON.stringify(TRACES.slice(-TRACE_MAX))); } catch (e) { } }
+let traceFullMode = false;                  /* 是否记录完整请求（默认关，只存摘要） */
+function traceLoad() {
+  try {
+    const v = JSON.parse(localStorage.getItem(TRACE_KEY) || '[]');
+    TRACES = Array.isArray(v) ? v : [];
+  } catch (e) { TRACES = []; }
+  try { traceFullMode = localStorage.getItem(TRACE_FULL_KEY) === '1'; } catch (e) { }
+}
+function traceBytes() { try { return JSON.stringify(TRACES).length; } catch (e) { return 0; } }
+function traceSave() {
+  let arr = TRACES.slice(-TRACE_MAX);
+  let s = JSON.stringify(arr);
+  while (arr.length > 1 && s.length > TRACE_BUDGET) { arr.shift(); s = JSON.stringify(arr); }
+  TRACES = arr;
+  try {
+    localStorage.setItem(TRACE_KEY, s);
+  } catch (e) {
+    TRACES.forEach(r => { delete r.req; delete r.resFull; });
+    try { localStorage.setItem(TRACE_KEY, JSON.stringify(TRACES)); }
+    catch (e2) { TRACES = TRACES.slice(-20); try { localStorage.setItem(TRACE_KEY, JSON.stringify(TRACES)); } catch (e3) { } }
+  }
+  traceSizeBadge();
+}
+function traceSizeBadge() {
+  const el = $('#trSize');
+  if (!el) return;
+  const kb = traceBytes() / 1024;
+  el.textContent = '占用 ' + (kb < 10 ? kb.toFixed(1) : Math.round(kb)) + 'KB / ' + Math.round(TRACE_BUDGET / 1024) + 'KB';
+}
+function clipMsgs(messages) { return (messages || []).map(m => ({ role: m.role, content: traceSnip(m.content, 4000) })); }
 function traceBadge() {
   const n = $('#lmTraceN');
   if (n) n.textContent = String(TRACES.length);
@@ -922,6 +955,7 @@ function traceAdd(rec) {
   if (TRACES.length > TRACE_MAX) TRACES = TRACES.slice(-TRACE_MAX);
   traceSave();
   traceBadge();
+  traceSizeBadge();
   if ($('#trModal') && !$('#trModal').hidden) renderTrace();
   return rec.id;
 }
@@ -934,6 +968,7 @@ function renderTrace() {
   const filter = ($('#trFilter') || {}).value || '';
   const rows = TRACES.slice().reverse().filter(r => !filter || r.kind === filter);
   $('#trCount') && ($('#trCount').textContent = rows.length + ' / ' + TRACES.length + ' 条');
+  traceSizeBadge();
   list.innerHTML = '';
   if (!rows.length) { list.innerHTML = '<div class="trrow"><span class="ms">还没有记录：连上模型做一次翻译或对话就会出现。</span></div>'; return; }
   rows.forEach(r => {
@@ -945,6 +980,7 @@ function renderTrace() {
       '<span class="ms">' + dt + ' ' + when + '</span>' +
       '<span class="' + (r.ok ? 'okx' : 'errx') + '">' + (r.ok ? 'ok' : '失败') + '</span>' +
       '<span class="ms">' + (r.ms != null ? (r.ms + 'ms') : '') + (r.ttfb ? ('（首字 ' + r.ttfb + 'ms）') : '') + '</span>' +
+      (r.req ? '<span class="tagx ok">含请求</span>' : '') +
       '<span class="sm">' + escapeHtml(r.label || '') + '</span></div>' +
       '<pre>' + escapeHtml(JSON.stringify(r, null, 2)) + '</pre>';
     d.onclick = () => d.classList.toggle('open');
@@ -1419,7 +1455,13 @@ async function lmChatText(messages, opt) {
   const o = Object.assign({ stream: true, temperature: 0.2, timeout: 180000 }, opt || {});
   const body = { model: LM.model || 'default', temperature: o.temperature, stream: !!o.stream, messages };
   const meta = o.meta || {};
-  const rec = { id: traceId(), kind: meta.kind || 'chat', label: meta.label || '', at: Date.now(), model: body.model, stream: !!o.stream };
+  const sysText = String(((messages || []).find(m => m.role === 'system') || {}).content || '');
+  const rec = {
+    id: traceId(), kind: meta.kind || 'chat', label: meta.label || '', at: Date.now(),
+    model: body.model, stream: !!o.stream, temp: o.temperature,
+    url: lmPlan().use + '/chat/completions',
+    sys: traceSnip(sysText, 600)          /* 系统提示始终留一段：调提示词时这就是最关键的信息 */
+  };
   const t0 = performance.now();
   let ttfb = 0, reqChars = JSON.stringify(messages).length;
   const finish = (ok, extra) => {
@@ -1428,6 +1470,8 @@ async function lmChatText(messages, opt) {
     rec.ttfb = ttfb ? Math.round(ttfb) : undefined;
     rec.reqChars = reqChars;
     Object.assign(rec, extra || {});
+    /* 失败时无论如何都存完整请求：出错才最需要原样复现 */
+    if (!ok || traceFullMode) rec.req = clipMsgs(messages);
     traceAdd(rec);
   };
   let res;
@@ -1461,14 +1505,14 @@ async function lmChatText(messages, opt) {
       }
     }
     if (!acc) acc = '';
-    finish(true, { resChars: acc.length, res: traceSnip(acc, 300) });
+    finish(true, { resChars: acc.length, res: traceSnip(acc, 300), resFull: traceFullMode ? traceSnip(acc, 6000) : undefined });
     return acc;
   }
   const js = await res.json();
   const c0 = ((js.choices || [])[0] || {});
   const txt = String((c0.message && c0.message.content) || c0.text || (js.message && js.message.content) || '');
   if (o.onText) o.onText(txt);
-  finish(true, { resChars: txt.length, res: traceSnip(txt, 300), usage: js.usage || undefined });
+  finish(true, { resChars: txt.length, res: traceSnip(txt, 300), resFull: traceFullMode ? traceSnip(txt, 6000) : undefined, usage: js.usage || undefined });
   return txt;
 }
 async function itemBlob(it) {
@@ -1646,12 +1690,21 @@ async function transcribeItem(it, mode) {
     renderSegs(); queueSave();
     toast('转写完成：' + segs.length + ' 段' + (mode === 'append' ? '（已追加到末尾）' : ''), 3600);
     lmProg('转写完成 ' + segs.length + ' 段', false);
-    traceAdd({ id: traceId(), kind: 'asr', label: '转写 ' + segs.length + ' 段（' + (mode === 'append' ? '追加' : '替换') + '）', at: Date.now(), ok: true, ms: Math.round(performance.now() - trT0), model: LM.asr || 'whisper-1', res: traceSnip(segs.map(x => x.text).join(' / '), 300) });
+    traceAdd({
+      id: traceId(), kind: 'asr', label: '转写 ' + segs.length + ' 段（' + (mode === 'append' ? '追加' : '替换') + '）',
+      at: Date.now(), ok: true, ms: Math.round(performance.now() - trT0), model: LM.asr || 'whisper-1',
+      url: (LM.asrBase || LM.base), reqChars: blob.size, res: traceSnip(segs.map(x => x.text).join(' / '), 300),
+      resFull: traceFullMode ? traceSnip(segs.map(x => x.text).join('\n'), 6000) : undefined
+    });
     return true;
   } catch (e) {
     toast(String(e.message || e), 7000);
     lmProg('转写失败', false);
-    traceAdd({ id: traceId(), kind: 'asr', label: '转写失败', at: Date.now(), ok: false, ms: Math.round(performance.now() - trT0), model: LM.asr || 'whisper-1', err: String(e.message || e) });
+    traceAdd({
+      id: traceId(), kind: 'asr', label: '转写失败', at: Date.now(), ok: false, ms: Math.round(performance.now() - trT0),
+      model: LM.asr || 'whisper-1', url: (LM.asrBase || LM.base), reqChars: blob.size, err: String(e.message || e),
+      req: { note: 'multipart/form-data（音频二进制不入日志）', model: LM.asr || 'whisper-1', lang: LM.asrLang || 'auto', file: pickName(it.name, '.mp3'), bytes: blob.size }
+    });
     return false;
   } finally {
     LM.cancel = false;
@@ -1740,9 +1793,18 @@ function bindLM() {
   });
   $('#lmTest').onclick = lmTest;
   const trb = $('#lmTrace');
-  if (trb) trb.onclick = () => { $('#lmModal').hidden = true; $('#trModal').hidden = false; renderTrace(); };
+  if (trb) trb.onclick = () => { $('#lmModal').hidden = true; $('#trModal').hidden = false; renderTrace(); traceSizeBadge(); };
   const trc = $('#trClose');
   if (trc) trc.onclick = () => { $('#trModal').hidden = true; $('#lmModal').hidden = false; };
+  const trfull = $('#trFull');
+  if (trfull) {
+    trfull.checked = traceFullMode;
+    trfull.onchange = () => {
+      traceFullMode = !!trfull.checked;
+      try { localStorage.setItem(TRACE_FULL_KEY, traceFullMode ? '1' : '0'); } catch (e) { }
+      toast(traceFullMode ? '已开启：之后每次请求都存完整上下文（占空间大，注意占用）' : '已关闭：只存摘要，失败时才抓完整请求');
+    };
+  }
   const trf = $('#trFilter');
   if (trf) trf.onchange = renderTrace;
   const tre = $('#trExport');
@@ -1908,7 +1970,7 @@ function i18nPut(raw, out, lang) {
   i18nCache[lang][raw] = out;
 }
 function langSkip(el) {
-  return !el || !!el.closest('#aList,#itemList,#vCv,#bWrap,script,style,canvas,kbd,code,#projName,#btnLang,[data-no-i18n],#toast,#lmProg,#i18nProg,#aiMsgs,#aiFab,#aStat,#vStat,[contenteditable="true"],.seg');
+  return !el || !!el.closest('#aList,#itemList,#vCv,#bWrap,script,style,canvas,kbd,code,#projName,#btnLang,[data-no-i18n],#toast,#lmProg,#i18nProg,#aiMsgs,#aiFab,#aStat,#vStat,#lmStat,#lmTraceN,#trSize,#trCount,#trList,[contenteditable="true"],.seg');
 }
 function langBox(node, create) {
   let box = LANG_TRACK.get(node);
@@ -4085,7 +4147,15 @@ async function aiSend() {
       if (think) { reasonEl.hidden = false; reasonEl.textContent = think; }
       if (acc) aiHist.push({ role: 'assistant', content: acc });
     }
-    traceAdd({ id: traceId(), kind: 'chat', label: '问：' + traceSnip(text, 60), at: Date.now(), ok: true, ms: Math.round(performance.now() - chatT0), ttfb: chatFirst ? Math.round(chatFirst) : undefined, model: LM.model || 'default', resChars: acc.length, res: traceSnip(acc, 300) });
+    traceAdd({
+      id: traceId(), kind: 'chat', label: '问：' + traceSnip(text, 60), at: Date.now(), ok: true,
+      ms: Math.round(performance.now() - chatT0), ttfb: chatFirst ? Math.round(chatFirst) : undefined,
+      model: LM.model || 'default', url: lmPlan().use + '/chat/completions',
+      sys: traceSnip(aiHist[0] && aiHist[0].role === 'system' ? aiHist[0].content : '', 600),
+      resChars: acc.length, res: traceSnip(acc, 300),
+      req: traceFullMode ? clipMsgs(aiHist.slice(-6)) : undefined,
+      resFull: traceFullMode ? traceSnip(think ? ('[reasoning]\n' + think + '\n\n' + acc) : acc, 6000) : undefined
+    });
   } catch (e) {
     clearInterval(timer);
     if (cur.parentNode) cur.remove();
@@ -4198,7 +4268,7 @@ function startLangWatch() {
 }
 
 window.__ANNOTATOR__ = {
-  version: '1.5.0',
+  version: '1.5.1',
   mixedRisk, userOS, installCmd, lmFwdCmd, lmFwdToLocal, lmCaddyCmd, lmCaddyUse, lmFacts, lmMixCheck, lmGate, lmPlan, copyText,
   ai: { toggle: aiToggle, send: aiSend, newChat: aiNew, get hist() { return aiHist; }, say: aiSay },
   lm: { get config() { return LM; }, translateItem, transcribeItem, transcribeAndTranslate, test: lmTest, models: lmModels, jsonItems, chat: lmChatText },

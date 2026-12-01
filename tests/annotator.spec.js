@@ -818,3 +818,62 @@ test('设置面板精简：高级项默认收起，按钮一行给全', async ({
   await expect(page.locator('#lmRefresh')).toBeVisible();
   await expect(page.locator('#lmSave')).toBeVisible();
 });
+
+test('调用日志：失败自动抓完整请求，成功默认只存摘要 + 系统提示', async ({ page }) => {
+  await openApp(page);
+  await page.evaluate(() => {
+    localStorage.setItem('annotator.lm.v1', JSON.stringify({ base: 'http://127.0.0.1:9/v1', model: 'dead', key: 'k' }));
+    localStorage.setItem('annotator.trace.v1', '[]');
+  });
+  await page.reload();
+  // 连死端口：必然失败，日志要能原样复现
+  await page.evaluate(async () => {
+    try {
+      await window.__ANNOTATOR__.lm.chat([{ role: 'system', content: '你是字幕翻译' }, { role: 'user', content: '打码' }], {});
+    } catch (e) { }
+  });
+  const rec = await page.evaluate(() => window.__ANNOTATOR__.trace.all.slice(-1)[0]);
+  expect(rec.ok).toBe(false);
+  expect(rec.req.map(m => m.role)).toEqual(['system', 'user']);
+  expect(rec.sys).toContain('字幕翻译');
+  expect(rec.url).toContain('/chat/completions');
+});
+
+test('调用日志：开启「记录完整请求」后成功记录也带 req，占用有显示，超预算自动裁最老的', async ({ page }) => {
+  await openApp(page);
+  await page.locator('#btnModel').click();
+  await page.fill('#lmBase', BASE + '/v1');
+  await page.fill('#lmModel', 'mock-llama');
+  await page.locator('#lmSave').click();
+  await page.locator('#btnModel').click();
+  await page.locator('#lmTrace').click();
+  await page.locator('#trFull').check();
+  await page.locator('#trClose').click();          // 回模型面板
+  await page.locator('#lmClose').click();          // 再全关，后面重新打开
+
+  await page.evaluate(() => window.__ANNOTATOR__.lm.chat([{ role: 'system', content: 'sys-ctx' }, { role: 'user', content: '打码' }], {}));
+  await page.waitForTimeout(400);
+  const last = await page.evaluate(() => window.__ANNOTATOR__.trace.all.slice(-1)[0]);
+  expect(last.ok).toBe(true);
+  expect(last.req.map(m => m.role)).toEqual(['system', 'user']);
+  expect(last.resFull).toBeTruthy();
+
+  await page.locator('#btnModel').click();
+  await page.locator('#lmTrace').click();
+  await expect(page.locator('#trSize')).toContainText('占用');
+  await expect(page.locator('#trList .trrow').last().locator('.tagx')).toContainText('含请求');
+
+  // 灌 300 条 3KB 假记录：总字节必须被 512KB 预算裁住，且条数不超 400
+  const res = await page.evaluate(() => {
+    const big = 'x'.repeat(3000);
+    for (let i = 0; i < 300; i++) window.__ANNOTATOR__.trace.add({ id: 'fake' + i, kind: 'chat', label: big, at: Date.now(), ok: true, res: big });
+    return {
+      stored: localStorage.getItem('annotator.trace.v1').length,
+      count: JSON.parse(localStorage.getItem('annotator.trace.v1')).length,
+      all: window.__ANNOTATOR__.trace.all.length
+    };
+  });
+  expect(res.stored).toBeLessThanOrEqual(600 * 1024);
+  expect(res.count).toBeLessThan(400);
+  expect(res.all).toBe(res.count);
+});
