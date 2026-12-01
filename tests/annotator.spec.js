@@ -819,7 +819,7 @@ test('设置面板精简：高级项默认收起，按钮一行给全', async ({
   await expect(page.locator('#lmSave')).toBeVisible();
 });
 
-test('调用日志：失败自动抓完整请求，成功默认只存摘要 + 系统提示', async ({ page }) => {
+test('调用日志：失败的请求也留完整上下文，便于复现', async ({ page }) => {
   await openApp(page);
   await page.evaluate(() => {
     localStorage.setItem('annotator.lm.v1', JSON.stringify({ base: 'http://127.0.0.1:9/v1', model: 'dead', key: 'k' }));
@@ -839,41 +839,36 @@ test('调用日志：失败自动抓完整请求，成功默认只存摘要 + �
   expect(rec.url).toContain('/chat/completions');
 });
 
-test('调用日志：开启「记录完整请求」后成功记录也带 req，占用有显示，超预算自动裁最老的', async ({ page }) => {
+test('调用日志：完整请求与响应不截断，清空按钮能释放存储', async ({ page }) => {
   await openApp(page);
   await page.locator('#btnModel').click();
   await page.fill('#lmBase', BASE + '/v1');
   await page.fill('#lmModel', 'mock-llama');
   await page.locator('#lmSave').click();
-  await page.locator('#btnModel').click();
-  await page.locator('#lmTrace').click();
-  await page.locator('#trFull').check();
-  await page.locator('#trClose').click();          // 回模型面板
-  await page.locator('#lmClose').click();          // 再全关，后面重新打开
+  await expect(page.locator('#lmModal')).toBeHidden();
 
-  await page.evaluate(() => window.__ANNOTATOR__.lm.chat([{ role: 'system', content: 'sys-ctx' }, { role: 'user', content: '打码' }], {}));
-  await page.waitForTimeout(400);
+  // 6000 字的用户内容：存下来必须还是 6000 字（不截断）
+  const longText = 'A'.repeat(6000);
+  await page.evaluate(async (t) => {
+    await window.__ANNOTATOR__.lm.chat([{ role: 'system', content: 'sys-ctx' }, { role: 'user', content: t }], {});
+  }, longText);
+  await page.waitForTimeout(300);
   const last = await page.evaluate(() => window.__ANNOTATOR__.trace.all.slice(-1)[0]);
   expect(last.ok).toBe(true);
   expect(last.req.map(m => m.role)).toEqual(['system', 'user']);
-  expect(last.resFull).toBeTruthy();
+  expect(last.req[1].content.length).toBe(6000);
+  expect(last.sys).toBe('sys-ctx');
+  expect(last.res).toContain('MOCK:');
+  expect(last.resChars).toBe(last.res.length);
 
+  // 面板显示占用；清空后 localStorage 里没有日志
   await page.locator('#btnModel').click();
   await page.locator('#lmTrace').click();
   await expect(page.locator('#trSize')).toContainText('占用');
-  await expect(page.locator('#trList .trrow').last().locator('.tagx')).toContainText('含请求');
+  await expect(page.locator('#trList .trrow').last().locator('.tagx')).toContainText('完整请求');
 
-  // 灌 300 条 3KB 假记录：总字节必须被 512KB 预算裁住，且条数不超 400
-  const res = await page.evaluate(() => {
-    const big = 'x'.repeat(3000);
-    for (let i = 0; i < 300; i++) window.__ANNOTATOR__.trace.add({ id: 'fake' + i, kind: 'chat', label: big, at: Date.now(), ok: true, res: big });
-    return {
-      stored: localStorage.getItem('annotator.trace.v1').length,
-      count: JSON.parse(localStorage.getItem('annotator.trace.v1')).length,
-      all: window.__ANNOTATOR__.trace.all.length
-    };
-  });
-  expect(res.stored).toBeLessThanOrEqual(600 * 1024);
-  expect(res.count).toBeLessThan(400);
-  expect(res.all).toBe(res.count);
+  page.once('dialog', d => d.accept());
+  await page.locator('#trClear').click();
+  await expect(page.locator('#trCount')).toContainText('0 / 0');
+  expect(await page.evaluate(() => localStorage.getItem('annotator.trace.v1') || '[]')).toBe('[]');
 });

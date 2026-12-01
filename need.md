@@ -129,8 +129,8 @@ media-annotator/
 - **翻译测评集**：`eval/translation-set.json` + `tools/eval-translate.mjs`，`npm run eval` 出 coverage / passRate / termHitRate / firstBatchMs；提示词 A（严格 JSON+术语表）/B（例子驱动）可对比，用来把「翻得对不对」变成可量化指标。
 - **Key 不入库**：用户提供的 API Key 只走输入框（localStorage）或测评脚本的环境变量 `LM_KEY`，仓库与 Pages 页面里不出现。
 
-## 十一、v1.5.1 增补（日志可复现 / 防缓存爆炸）
+## 十一、v1.5.1→v1.5.2（日志全量可复现，只保留手动清空）
 
-- **完整上下文按需**：默认只留 `sys`（系统提示 600 字）+ 请求/响应片段；勾选「记录完整请求」才存全部 `messages`（每条 4000 字）；**失败自动全量抓取**。
-- **双上限裁剪**：400 条 + 512KB，超预算从最老丢；`QuotaExceeded` 时先剥 `req/resFull`，再退化为最近 20 条，UI 实时显示占用。
-- **可清可导**：`#trClear` 一键清空，`#trExport` 导出全量 JSON（含 `req`），便于贴给模型复盘。
+- **全量不截断**（v1.5.2 定稿）：每条日志存完整 `messages`、完整 `res`、`sys` 原文、`url`、耗时/首字延迟/字符数；AI 对话另存 `think`。
+- **不自动删**：无条数上限、无字节预算、无字段裁剪；写满 localStorage 只提示一次「去清空」，绝不悄悄丢正要排查的那条。
+- **只保留清空**：`#trClear` 一键清空并释放占用（带确认），`#trExport` 导出全量 JSON，`#trSize` 实时显示占用。
