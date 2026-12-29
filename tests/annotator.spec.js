@@ -529,6 +529,7 @@ test('界面翻译：非内置语言交给已配置的模型，结果缓存到�
   await expect(page.locator('h1')).toContainText('MOCK:', { timeout: 25000 });
   await expect(page.locator('#btnImportMedia')).toContainText('MOCK:', { timeout: 25000 });
   expect(await page.evaluate(() => Object.keys(window.__ANNOTATOR__.i18n.cache()['日本語'] || {}).length)).toBeGreaterThan(5);
+  await expect(page.locator('#i18nProg')).toContainText(/AI 翻译完成：已缓存 \d+ 条/);
 
   await page.reload();
   await expect(page.locator('#itemList .item')).toHaveCount(2);

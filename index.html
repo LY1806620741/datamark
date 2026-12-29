@@ -2228,9 +2228,12 @@ async function langPass() {
     langPending = 0;
   }
   if (uiLang === 'zh') { i18nProg(''); return; }
-  if (done || failed) {
-    i18nProg('AI 翻译完成 ' + done + ' 条' + (failed ? '（失败 ' + failed + ' 条，可再点 AI 重试）' : ''), 1, false);
-    toast('界面已本地化 ' + done + ' 条' + (failed ? '，' + failed + ' 条没翻' : '（已缓存，下次秒开）'), 3600);
+  i18nSave();
+  const cachedCount = Object.keys(i18nCache[uiLang] || {}).length;
+  if (cachedCount || failed) {
+    const failText = failed ? '（本轮还有 ' + failed + ' 条未完成，可再点 AI 重试）' : '';
+    i18nProg('AI 翻译完成：已缓存 ' + cachedCount + ' 条' + failText, 1, false);
+    toast('界面已本地化 ' + cachedCount + ' 条' + (failed ? '，' + failed + ' 条没翻' : '（已缓存，下次秒开）'), 3600);
   } else {
     i18nProg('');
   }
@@ -4382,7 +4385,7 @@ function startLangWatch() {
 }
 
 window.__ANNOTATOR__ = {
-  version: '1.6.3',
+  version: '1.6.4',
   mixedRisk, userOS, installCmd, lmFwdCmd, lmFwdToLocal, lmCaddyCmd, lmCaddyUse, lmFacts, lmMixCheck, lmGate, lmPlan, copyText,
   ai: { toggle: aiToggle, send: aiSend, newChat: aiNew, get hist() { return aiHist; }, say: aiSay },
   lm: { get config() { return LM; }, translateItem, transcribeItem, transcribeAndTranslate, test: lmTest, models: lmModels, jsonItems, chat: lmChatText },
