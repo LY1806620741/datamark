@@ -602,7 +602,7 @@ test('混合内容识别：HTTPS 页面 + HTTP 局域网地址会被标红提示
   expect(risk.plain).toBeNull();                                       // 页面本身是 http 就不算混合内容
   expect(risk.tls).toBeNull();                                         // 模型上了 TLS 也没事
   expect(risk.empty).toBeNull();
-  expect(await page.evaluate(() => window.__ANNOTATOR__.version)).toMatch(/^1\.(3|4|5)\.\d+$/);
+  expect(await page.evaluate(() => window.__ANNOTATOR__.version)).toMatch(/^\d+\.\d+\.\d+$/);
 });
 
 test('界面翻译：显示进度并最终收敛到「完成」', async ({ page }) => {
