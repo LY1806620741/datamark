@@ -410,6 +410,10 @@ body.ro .seg .txt,body.ro .seg .trt{color:var(--tx)}
     <input type="checkbox" id="aiCtx" checked>
     <span>附带当前文稿 / 标记作为上下文</span>
   </label>
+  <label class="aiCtx" title="开启后允许 Qwen3 等推理模型输出思考过程，复杂推理更稳但首字和总耗时会明显增加；本地模型默认关闭。">
+    <input type="checkbox" id="aiThink">
+    <span>深度思考（慢，复杂推理时开启）</span>
+  </label>
   <div class="aifoot"><textarea id="aiIn" rows="1" placeholder="问点什么…（Enter 发送，Shift+Enter 换行）"></textarea><button class="btn pri" id="aiSend">发送</button></div>
   <div id="aiHint"></div>
 </div>
@@ -903,7 +907,7 @@ function stripExt(n) { return String(n).replace(/\.[^.]+$/, ''); }
 const LM_KEY = 'annotator.lm.v1';
 const ASR_DEFAULT = 'ggml-org/Qwen3-ASR-1.7B-GGUF:Q8_0';
 const LANG_NAME = { zh: '简体中文', en: 'English', ja: '日本語', ko: '한국어' };
-let LM = { base: '', key: '', model: '', asr: ASR_DEFAULT, asrBase: '', asrLang: '', lang: 'zh', fwd: 'caddy', includePageContext: true };
+let LM = { base: '', key: '', model: '', asr: ASR_DEFAULT, asrBase: '', asrLang: '', lang: 'zh', fwd: 'caddy', includePageContext: true, aiThinking: false };
 function loadLM() {
   try {
     const v = JSON.parse(localStorage.getItem(LM_KEY) || 'null');
@@ -1655,13 +1659,15 @@ async function transcribeItem(it, mode) {
   if (!blob) { toast('这一项还没有音频文件：先「载入 / 更换音频」，或连接目录后重试'); return false; }
   LM.cancel = false;
   const trT0 = performance.now();
+  /* llama.cpp 的 Qwen3-ASR 转写接口目前只接受 json；直接按服务端能力构造，避免先产生一次 400。 */
+  const asrVerbose = !/qwen3-asr/i.test(LM.asr || ASR_DEFAULT);
   lmProg('转写中…（长音频要等一会儿）', true);
   try {
     const fd = new FormData();
     fd.append('file', blob, pickName(it.name, '.mp3'));
     fd.append('model', LM.asr || ASR_DEFAULT);
-    fd.append('response_format', 'verbose_json');
-    fd.append('timestamp_granularities[]', 'segment');
+    fd.append('response_format', asrVerbose ? 'verbose_json' : 'json');
+    if (asrVerbose) fd.append('timestamp_granularities[]', 'segment');
     if (LM.asrLang) fd.append('language', LM.asrLang);
     let js = null, err = null;
     for (let attempt = 0; attempt < 2 && !js; attempt++) {
@@ -4165,13 +4171,14 @@ async function aiSend() {
   bubble.append(reasonEl, ansEl);
   const cur = document.createElement('span');
   cur.className = 'cur';
-  ansEl.textContent = '思考中…';
+  const waitLabel = LM.aiThinking === true ? '思考中' : '生成中';
+  ansEl.textContent = waitLabel + '…';
   ansEl.appendChild(cur);
   let acc = '', think = '';
   /* 等第一个字的时候也有东西看：计时，不是空白 */
   const t0 = Date.now();
   const timer = setInterval(() => {
-    if (!acc) ansEl.textContent = '思考中 ' + Math.round((Date.now() - t0) / 1000) + 's…';
+    if (!acc) ansEl.textContent = waitLabel + ' ' + Math.round((Date.now() - t0) / 1000) + 's…';
     ansEl.appendChild(cur);
   }, 500);
   const b0 = $('#aiMsgs'); if (b0) b0.scrollTop = b0.scrollHeight;
@@ -4186,10 +4193,15 @@ async function aiSend() {
     const b = $('#aiMsgs'); if (b) b.scrollTop = b.scrollHeight;
   };
   const messages = [{ role: 'system', content: aiPromptSys() }].concat(aiHist.slice(-12));
+  const chatBody = { model: LM.model || 'default', temperature: 0.6, stream: true, messages };
+  /* 本地 Qwen3 类模型默认关闭思考，避免简单提取也要等待上百秒；用户可手动开启。 */
+  if (LM.aiThinking !== true && lmIsPrivateEndpoint()) {
+    chatBody.chat_template_kwargs = { enable_thinking: false };
+  }
   try {
     const res = await lmFetch('/chat/completions', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: LM.model || 'default', temperature: 0.6, stream: true, messages })
+      body: JSON.stringify(chatBody)
     }, 300000);
     const ct = String((res.headers && res.headers.get('content-type')) || '');
     if (ct.indexOf('event-stream') >= 0 && res.body && res.body.getReader) {
@@ -4240,6 +4252,7 @@ async function aiSend() {
       model: LM.model || 'default', url: lmPlan().use + '/chat/completions',
       sys: String(messages[0].content || ''),
       resChars: acc.length, res: acc, think: think || undefined,
+      thinkingRequested: LM.aiThinking === true,
       req: messages
     });
   } catch (e) {
@@ -4298,7 +4311,7 @@ function aiInit() {
   };
   fab.addEventListener('pointerup', end);
   fab.addEventListener('pointercancel', () => { dragging = false; fab.classList.remove('drag'); });
-  const close = $('#aiClose'), nw = $('#aiNew'), send = $('#aiSend'), inp = $('#aiIn'), ctx = $('#aiCtx');
+  const close = $('#aiClose'), nw = $('#aiNew'), send = $('#aiSend'), inp = $('#aiIn'), ctx = $('#aiCtx'), think = $('#aiThink');
   if (close) close.onclick = () => aiToggle(false);
   if (nw) nw.onclick = aiNew;
   if (send) send.onclick = aiSend;
@@ -4308,6 +4321,13 @@ function aiInit() {
       LM.includePageContext = ctx.checked;
       saveLM();
       aiSync();
+    };
+  }
+  if (think) {
+    think.checked = LM.aiThinking === true;
+    think.onchange = () => {
+      LM.aiThinking = think.checked;
+      saveLM();
     };
   }
   if (inp) {
@@ -4362,7 +4382,7 @@ function startLangWatch() {
 }
 
 window.__ANNOTATOR__ = {
-  version: '1.6.2',
+  version: '1.6.3',
   mixedRisk, userOS, installCmd, lmFwdCmd, lmFwdToLocal, lmCaddyCmd, lmCaddyUse, lmFacts, lmMixCheck, lmGate, lmPlan, copyText,
   ai: { toggle: aiToggle, send: aiSend, newChat: aiNew, get hist() { return aiHist; }, say: aiSay },
   lm: { get config() { return LM; }, translateItem, transcribeItem, transcribeAndTranslate, test: lmTest, models: lmModels, jsonItems, chat: lmChatText },

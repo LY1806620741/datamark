@@ -120,12 +120,19 @@ async function fakeModel(req, res, path) {
     return true;
   }
   if (path === '/v1/audio/transcriptions' && req.method === 'POST') {
-    await readBody(req);
-    json(res, 200, {
+    const raw = (await readBody(req)).toString('utf8');
+    const formatMatch = /name="response_format"[\s\S]*?\r\n\r\n([^\r\n]+)/.exec(raw);
+    const headers = Object.assign({
+      'x-test-response-format': formatMatch ? formatMatch[1].trim() : '',
+      'x-test-has-timestamp': raw.includes('name="timestamp_granularities[]"') ? '1' : '0'
+    }, CORS);
+    const body = JSON.stringify({
       task: 'transcribe', language: 'zh', duration: 3.02,
       text: '转写一。转写二。',
       segments: [{ id: 0, start: 0, end: 1.4, text: '转写一' }, { id: 1, start: 1.4, end: 3.0, text: '转写二' }]
     });
+    res.writeHead(200, Object.assign({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, headers));
+    res.end(body);
     return true;
   }
   return false;

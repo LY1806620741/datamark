@@ -37,10 +37,10 @@
 | AI 翻译（可选） | 音频页「AI 翻译 ▾」：翻译空译文（保留已改）/ 全部重译 / 只翻当前筛选 / 只翻 ★ 段；每批 ≤12 段，要求模型只回 JSON，按序号回填 `tr` |
 | 一键录音翻译（可选） | 「转写 ▾ → 转写并翻译」：先 ASR 出段落，再逐段 LLM 翻译，一次点击拿到双语文稿（`transcribeAndTranslate`） |
 | 双服务地址（可选） | 「转写服务地址」可空，留空沿用主地址；支持 LLM(8080) + ASR(8081) 分开部署 |
-| 转写（可选） | 音频页「转写 ▾」：把音频 POST 到 `/audio/transcriptions`（`verbose_json` + 段级时间戳，400 时降级 `json`），按 segments 建段，可替换或追加（保留原说话人） |
+| 转写（可选） | 音频页「转写 ▾」：把音频 POST 到 `/audio/transcriptions`；Qwen3-ASR 等只接受 JSON 的服务直接用 `response_format=json`，支持段级时间戳的服务才用 `verbose_json` 与 `timestamp_granularities`，400 时再降级 `json`，按 segments 建段，可替换或追加（保留原说话人） |
 | 界面语言（可选模型） | 右上语言按钮三档：中文 / English / AI 翻译（AI 档=模型翻译，浏览器语言非中英时直接用、否则 prompt 输入任意语言名）；首访按 navigator.language 判定，非内置语言先中文并记 pending，连上模型后自动切；中英内置词条表（约 50 条）→ 未命中且长度 ≤150 字的文案批量送模型翻译，结果按语言缓存到 localStorage；MutationObserver 在重渲染后自动补译；切回中文按原值还原 |
 | AI 对话（可选） | 右下角悬浮球可拖动、记住位置；点开即聊，走同一个 `/v1/chat/completions`，`stream:true` 优先 SSE |
-| 边生成边显示 | 对话/翻译/界面翻译一律流式：一是首字未到先显示「思考中 Ns」计时，不留空白；二是把推理模型的 `reasoning_content` 当「思考过程」实时显示；三是翻译用增量 JSON 解析（`jsonItems`），模型吐一条就回填一条，不等整段结束 |
+| 边生成边显示 | 对话/翻译/界面翻译一律流式：一是首字未到先显示「生成中/思考中 Ns」计时，不留空白；二是把推理模型的 `reasoning_content` 当「思考过程」实时显示；三是翻译用增量 JSON 解析（`jsonItems`），模型吐一条就回填一条，不等整段结束。本地/私网 Qwen 类模型的普通问答默认关闭思考，可通过「深度思考」开关开启 |
 | AI 入口门禁 | 没连上模型时「AI 翻译 ▾」「转写 ▾」和 AI 悬浮球统一置灰（仍可点击，点了直接弹模型面板），语言菜单里 AI 档标为「先连模型」 |
 | Caddy 一行（最小可用） | `caddy reverse-proxy --from https://localhost:<端口> --to http://<内网IP>:<端口> --internal-certs --disable-redirects --header-down "Access-Control-Allow-Origin: <本站来源>"`；只补 ACAO 一条，不加 `Access-Control-Allow-Private-Network`（会触发私有网络预检，上游不回就失败） |
 | 连接诊断（页面协议 × 地址类型） | 「服务地址」下面常驻一行：页面实际会请求哪里（转发时是 https://localhost:<端口>/v1，否则原地址）；测试/拉取的进度与结果就在按钮下方，失败有 toast |

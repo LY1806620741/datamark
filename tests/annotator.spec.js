@@ -315,6 +315,7 @@ test('模型面板：测试连接、拉取模型列表、保存后持久化', as
   expect(saved.base).toBe(BASE + '/v1');
   expect(saved.model).toBe('mock-llama');
   expect(saved.asr).toBe('ggml-org/Qwen3-ASR-1.7B-GGUF:Q8_0');
+  expect(saved.aiThinking).toBe(false);
 
   // 拉取模型列表：回车到 datalist，供手填时选
   await expect(page.locator('#lmModelList option')).toHaveCount(2);
@@ -357,6 +358,11 @@ test('转写：音频经模型转成文稿段落（替换现有段落）', async
   await openApp(page);
   await connectMockModel(page);
 
+  let asrResponse = null;
+  page.on('response', res => {
+    if (res.url().includes('/audio/transcriptions')) asrResponse = res;
+  });
+
   // 给示例音频项挂一个可被 fetch 的 data URL，模拟「本机已有音频」
   await page.evaluate(() => {
     const it = window.__ANNOTATOR__.project.items.find(i => i.kind === 'audio');
@@ -370,6 +376,9 @@ test('转写：音频经模型转成文稿段落（替换现有段落）', async
   await expect(page.locator('#aList .seg .txt')).toHaveCount(2, { timeout: 20000 });
   await expect(page.locator('#aList .seg .txt').first()).toHaveText('转写一');
   await expect(page.locator('#aList .seg .txt').nth(1)).toHaveText('转写二');
+  const asrHeaders = await asrResponse.allHeaders();
+  expect(asrHeaders['x-test-response-format']).toBe('json');
+  expect(asrHeaders['x-test-has-timestamp']).toBe('0');
 });
 
 test('一键：转写并翻译，一次点击出双语文稿', async ({ page }) => {
@@ -458,6 +467,7 @@ test('AI 对话默认携带当前文稿；关闭上下文开关后只保留项�
   await page.locator('#aiFab').click();
   await expect(page.locator('#aiChat')).toBeVisible();
   await expect(page.locator('#aiCtx')).toBeChecked();
+  await expect(page.locator('#aiThink')).not.toBeChecked();
 
   await page.fill('#aiIn', '总结当前文稿');
   await page.locator('#aiSend').click();
@@ -471,10 +481,13 @@ test('AI 对话默认携带当前文稿；关闭上下文开关后只保留项�
   expect(firstSys).toContain('今天把这一版功能过一遍');
   expect(firstSys).toContain('【重点标记】');
   expect(firstSys).toContain('当前页面上下文');
-  expect(chatReq?.chat_template_kwargs).toBeUndefined();
+  expect(chatReq?.chat_template_kwargs).toEqual({ enable_thinking: false });
 
   await page.locator('#aiCtx').uncheck();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('annotator.lm.v1')).includePageContext)).toBe(false);
+
+  await page.locator('#aiThink').check();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('annotator.lm.v1')).aiThinking)).toBe(true);
 
   await page.fill('#aiIn', '不看文稿再回答');
   await page.locator('#aiSend').click();
@@ -488,6 +501,7 @@ test('AI 对话默认携带当前文稿；关闭上下文开关后只保留项�
   expect(secondSys).not.toContain('今天把这一版功能过一遍');
   expect(secondSys).not.toContain('当前页面上下文');
   expect(secondSys).toContain('共 2 个条目');
+  expect(chatReq?.chat_template_kwargs).toBeUndefined();
 });
 
 test('界面语言：内置英文词条，文稿内容不动，切回中文完整还原', async ({ page }) => {
@@ -694,7 +708,7 @@ test('AI 对话：推理模型先吐思考过程时，气泡在生成中就有�
   const reason = page.locator('.aiMsg.bot .aiReason').last();
   await expect(reason).toBeVisible({ timeout: 3000 });
   await expect(reason).not.toHaveText('', { timeout: 3000 });
-  await expect(page.locator('.aiMsg.bot .aiAns').last()).toContainText('思考中', { timeout: 2000 });
+  await expect(page.locator('.aiMsg.bot .aiAns').last()).toContainText('生成中', { timeout: 2000 });
 
   // 最终正文照常落在答案区，思考区保留
   await expect(page.locator('.aiMsg.bot .aiAns').last()).toHaveText('好的，这是正文', { timeout: 10000 });
