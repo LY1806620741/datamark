@@ -453,7 +453,7 @@ body.ro .seg .txt,body.ro .seg .trt{color:var(--tx)}
     <details class="lmdet" id="lmAdv">
       <summary>高级设置（转写 / 译文语言）</summary>
       <div class="lmrow"><label>转写地址</label><input class="inp" id="lmAsrBase" spellcheck="false" placeholder="留空沿用上面的地址，如 http://127.0.0.1:8081/v1"></div>
-      <div class="lmrow"><label>转写模型</label><input class="inp" id="lmAsrModel" spellcheck="false" placeholder="whisper-1"></div>
+      <div class="lmrow"><label>转写模型</label><input class="inp" id="lmAsrModel" spellcheck="false" placeholder="ggml-org/Qwen3-ASR-1.7B-GGUF:Q8_0"></div>
       <div class="lmrow"><label>转写语言</label><input class="inp" id="lmAsrLang" spellcheck="false" placeholder="zh / en，留空自判"></div>
       <div class="lmrow"><label>译文语言</label><select class="inp" id="lmLang">
         <option value="zh">简体中文</option><option value="en">English</option><option value="ja">日本語</option><option value="ko">한국어</option>
@@ -901,8 +901,9 @@ function stripExt(n) { return String(n).replace(/\.[^.]+$/, ''); }
       不经过任何第三方；没配置时整个功能不可见也不联网。
 ============================================================ */
 const LM_KEY = 'annotator.lm.v1';
+const ASR_DEFAULT = 'ggml-org/Qwen3-ASR-1.7B-GGUF:Q8_0';
 const LANG_NAME = { zh: '简体中文', en: 'English', ja: '日本語', ko: '한국어' };
-let LM = { base: '', key: '', model: '', asr: 'whisper-1', asrBase: '', asrLang: '', lang: 'zh', fwd: 'caddy', includePageContext: true };
+let LM = { base: '', key: '', model: '', asr: ASR_DEFAULT, asrBase: '', asrLang: '', lang: 'zh', fwd: 'caddy', includePageContext: true };
 function loadLM() {
   try {
     const v = JSON.parse(localStorage.getItem(LM_KEY) || 'null');
@@ -1114,7 +1115,7 @@ function openLM() {
   $('#lmKey').value = LM.key || '';
   $('#lmModel').value = LM.model || '';
   $('#lmAsrBase').value = LM.asrBase || '';
-  $('#lmAsrModel').value = LM.asr || 'whisper-1';
+  $('#lmAsrModel').value = LM.asr || ASR_DEFAULT;
   $('#lmAsrLang').value = LM.asrLang || '';
   $('#lmLang').value = LM.lang || 'zh';
   const plan = lmPlan();
@@ -1128,7 +1129,7 @@ function readLmForm() {
   LM.key = ($('#lmKey').value || '').trim();
   LM.model = ($('#lmModel').value || '').trim();
   LM.asrBase = ($('#lmAsrBase').value || '').trim();
-  LM.asr = ($('#lmAsrModel').value || '').trim() || 'whisper-1';
+  LM.asr = ($('#lmAsrModel').value || '').trim() || ASR_DEFAULT;
   LM.asrLang = ($('#lmAsrLang').value || '').trim();
   LM.lang = $('#lmLang').value || 'zh';
   return LM;
@@ -1645,7 +1646,7 @@ async function transcribeItem(it, mode) {
   try {
     const fd = new FormData();
     fd.append('file', blob, pickName(it.name, '.mp3'));
-    fd.append('model', LM.asr || 'whisper-1');
+    fd.append('model', LM.asr || ASR_DEFAULT);
     fd.append('response_format', 'verbose_json');
     fd.append('timestamp_granularities[]', 'segment');
     if (LM.asrLang) fd.append('language', LM.asrLang);
@@ -1659,7 +1660,7 @@ async function transcribeItem(it, mode) {
         if (attempt === 0 && /400/.test(String(e.message || ''))) {
           const fd2 = new FormData();
           fd2.append('file', blob, pickName(it.name, '.mp3'));
-          fd2.append('model', LM.asr || 'whisper-1');
+          fd2.append('model', LM.asr || ASR_DEFAULT);
           fd2.append('response_format', 'json');
           if (LM.asrLang) fd2.append('language', LM.asrLang);
           try {
@@ -1687,7 +1688,7 @@ async function transcribeItem(it, mode) {
     lmProg('转写完成 ' + segs.length + ' 段', false);
     traceAdd({
       id: traceId(), kind: 'asr', label: '转写 ' + segs.length + ' 段（' + (mode === 'append' ? '追加' : '替换') + '）',
-      at: Date.now(), ok: true, ms: Math.round(performance.now() - trT0), model: LM.asr || 'whisper-1',
+      at: Date.now(), ok: true, ms: Math.round(performance.now() - trT0), model: LM.asr || ASR_DEFAULT,
       url: (LM.asrBase || LM.base), reqChars: blob.size, res: segs.map(x => x.text).join('\n')
     });
     return true;
@@ -1696,8 +1697,8 @@ async function transcribeItem(it, mode) {
     lmProg('转写失败', false);
     traceAdd({
       id: traceId(), kind: 'asr', label: '转写失败', at: Date.now(), ok: false, ms: Math.round(performance.now() - trT0),
-      model: LM.asr || 'whisper-1', url: (LM.asrBase || LM.base), reqChars: blob.size, err: String(e.message || e),
-      req: { note: 'multipart/form-data（音频二进制不入日志）', model: LM.asr || 'whisper-1', lang: LM.asrLang || 'auto', file: pickName(it.name, '.mp3'), bytes: blob.size }
+      model: LM.asr || ASR_DEFAULT, url: (LM.asrBase || LM.base), reqChars: blob.size, err: String(e.message || e),
+      req: { note: 'multipart/form-data（音频二进制不入日志）', model: LM.asr || ASR_DEFAULT, lang: LM.asrLang || 'auto', file: pickName(it.name, '.mp3'), bytes: blob.size }
     });
     return false;
   } finally {
@@ -1724,7 +1725,7 @@ function lmMenu(anchor, it) {
 }
 function asrMenu(anchor, it) {
   return menuAt(anchor, [{
-    title: '转写当前音频（' + (LM.asr || 'whisper-1') + '）',
+    title: '转写当前音频（' + (LM.asr || ASR_DEFAULT) + '）',
     items: [
       { label: '转写并翻译（一键出双语）', fn: () => transcribeAndTranslate(it, 'replace') },
       { label: '转成文稿（替换现有段落）', fn: () => transcribeItem(it, 'replace') },
@@ -4348,7 +4349,7 @@ function startLangWatch() {
 }
 
 window.__ANNOTATOR__ = {
-  version: '1.6.0',
+  version: '1.6.1',
   mixedRisk, userOS, installCmd, lmFwdCmd, lmFwdToLocal, lmCaddyCmd, lmCaddyUse, lmFacts, lmMixCheck, lmGate, lmPlan, copyText,
   ai: { toggle: aiToggle, send: aiSend, newChat: aiNew, get hist() { return aiHist; }, say: aiSay },
   lm: { get config() { return LM; }, translateItem, transcribeItem, transcribeAndTranslate, test: lmTest, models: lmModels, jsonItems, chat: lmChatText },

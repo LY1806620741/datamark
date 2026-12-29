@@ -314,6 +314,7 @@ test('模型面板：测试连接、拉取模型列表、保存后持久化', as
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('annotator.lm.v1') || 'null'));
   expect(saved.base).toBe(BASE + '/v1');
   expect(saved.model).toBe('mock-llama');
+  expect(saved.asr).toBe('ggml-org/Qwen3-ASR-1.7B-GGUF:Q8_0');
 
   // 拉取模型列表：回车到 datalist，供手填时选
   await expect(page.locator('#lmModelList option')).toHaveCount(2);
@@ -445,7 +446,7 @@ test('AI 对话默认携带当前文稿；关闭上下文开关后只保留项�
   await page.fill('#aiIn', '总结当前文稿');
   await page.locator('#aiSend').click();
   await expect(page.locator('.aiMsg.bot').last()).toContainText('MOCK:', { timeout: 20000 });
-  await page.waitForFunction(n => window.__ANNOTATOR__.ai.hist.length === n, 1, { timeout: 20000 });
+  await page.waitForFunction(n => window.__ANNOTATOR__.ai.hist.length === n, 2, { timeout: 20000 });
 
   const firstSys = await page.evaluate(() => {
     const rec = [...window.__ANNOTATOR__.trace.all].reverse().find(r => r.kind === 'chat');
@@ -461,7 +462,7 @@ test('AI 对话默认携带当前文稿；关闭上下文开关后只保留项�
   await page.fill('#aiIn', '不看文稿再回答');
   await page.locator('#aiSend').click();
   await expect(page.locator('.aiMsg.bot').last()).toContainText('MOCK:', { timeout: 20000 });
-  await page.waitForFunction(n => window.__ANNOTATOR__.ai.hist.length === n, 2, { timeout: 20000 });
+  await page.waitForFunction(n => window.__ANNOTATOR__.ai.hist.length === n, 4, { timeout: 20000 });
 
   const secondSys = await page.evaluate(() => {
     const rec = [...window.__ANNOTATOR__.trace.all].reverse().find(r => r.kind === 'chat');
