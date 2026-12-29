@@ -1158,6 +1158,15 @@ function lmFacts(base, proto) {
   const port = u.port || (u.protocol === 'https:' ? '443' : '80');
   return { base: b, proto: u.protocol.replace(':', ''), host, port, local, pageProto };
 }
+function lmIsPrivateEndpoint(base) {
+  const f = lmFacts(base || LM.base);
+  if (!f) return false;
+  if (f.local) return true;
+  const h = f.host;
+  return /^10\./.test(h) ||
+    /^192\.168\./.test(h) ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(h);
+}
 function mixedRisk(base, proto) {
   const b = String(base || '').trim();
   const p = proto || location.protocol;
@@ -1451,6 +1460,10 @@ function jsonItems(txt) {
 async function lmChatText(messages, opt) {
   const o = Object.assign({ stream: true, temperature: 0.2, timeout: 180000 }, opt || {});
   const body = { model: LM.model || 'default', temperature: o.temperature, stream: !!o.stream, messages };
+  /* Qwen3 类推理模型做结构化翻译时，思考会拖慢首字并可能混进 JSON；仅对本机/局域网自建服务显式关闭。 */
+  if (o.disableThinking && lmIsPrivateEndpoint()) {
+    body.chat_template_kwargs = { enable_thinking: false };
+  }
   const meta = o.meta || {};
   const sysText = String(((messages || []).find(m => m.role === 'system') || {}).content || '');
   const rec = {
@@ -1589,7 +1602,7 @@ async function translateItem(it, opt) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         await lmChatText(sysMsgs, {
-          stream: true, temperature: 0.2, timeout: 180000, onText: take,
+          stream: true, temperature: 0.2, timeout: 180000, disableThinking: true, onText: take,
           meta: { kind: 'translate', label: '批次 ' + batch.length + ' 段（' + segIds.slice(0, 80) + '）' }
         });
         const tid = (TRACES[TRACES.length - 1] || {}).id;
@@ -2127,7 +2140,7 @@ async function langTranslateBatch(list) {
     apply(map);
   };
   const txt = await lmChatText(msgs, {
-    stream: true, temperature: 0, timeout: 60000, onText: take,
+    stream: true, temperature: 0, timeout: 60000, disableThinking: true, onText: take,
     meta: { kind: 'ui', label: '界面 ' + list.length + ' 条（' + uiLabel(uiLang) + '）' }
   });
   apply(langRowsToMap(txt, list));
@@ -4349,7 +4362,7 @@ function startLangWatch() {
 }
 
 window.__ANNOTATOR__ = {
-  version: '1.6.1',
+  version: '1.6.2',
   mixedRisk, userOS, installCmd, lmFwdCmd, lmFwdToLocal, lmCaddyCmd, lmCaddyUse, lmFacts, lmMixCheck, lmGate, lmPlan, copyText,
   ai: { toggle: aiToggle, send: aiSend, newChat: aiNew, get hist() { return aiHist; }, say: aiSay },
   lm: { get config() { return LM; }, translateItem, transcribeItem, transcribeAndTranslate, test: lmTest, models: lmModels, jsonItems, chat: lmChatText },

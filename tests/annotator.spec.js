@@ -330,6 +330,15 @@ test('AI 翻译：把空译文回填到译文栏，并写回项目', async ({ pa
   await openApp(page);
   await connectMockModel(page);
 
+  let translateReq = null;
+  await page.route('**/v1/chat/completions', async route => {
+    const body = route.request().postDataJSON();
+    const isTranslation = Array.isArray(body?.messages) &&
+      body.messages.some(m => m.role === 'system' && String(m.content).includes('字幕翻译'));
+    if (isTranslation) translateReq = body;
+    await route.continue();
+  });
+
   await page.locator('#aBi').check();
   await page.locator('#aTrans').click();
   await page.locator('.menu button', { hasText: '翻译空译文' }).click();
@@ -341,6 +350,7 @@ test('AI 翻译：把空译文回填到译文栏，并写回项目', async ({ pa
   // 示例项目里第 3 段本来就有译文，应保留不被覆盖
   expect(trs.filter(t => t && t.startsWith('MOCK:')).length).toBe(7);
   expect(trs.filter(t => !t).length).toBe(0);
+  expect(translateReq?.chat_template_kwargs).toEqual({ enable_thinking: false });
 });
 
 test('转写：音频经模型转成文稿段落（替换现有段落）', async ({ page }) => {
@@ -439,6 +449,12 @@ test('AI 对话默认携带当前文稿；关闭上下文开关后只保留项�
   await openApp(page);
   await connectMockModel(page);
 
+  let chatReq = null;
+  await page.route('**/v1/chat/completions', async route => {
+    chatReq = route.request().postDataJSON();
+    await route.continue();
+  });
+
   await page.locator('#aiFab').click();
   await expect(page.locator('#aiChat')).toBeVisible();
   await expect(page.locator('#aiCtx')).toBeChecked();
@@ -455,6 +471,7 @@ test('AI 对话默认携带当前文稿；关闭上下文开关后只保留项�
   expect(firstSys).toContain('今天把这一版功能过一遍');
   expect(firstSys).toContain('【重点标记】');
   expect(firstSys).toContain('当前页面上下文');
+  expect(chatReq?.chat_template_kwargs).toBeUndefined();
 
   await page.locator('#aiCtx').uncheck();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('annotator.lm.v1')).includePageContext)).toBe(false);
