@@ -434,6 +434,44 @@ test('AI 对话：悬浮球可拖动并记住位置，点击展开后可流式�
   expect((await page.evaluate(() => window.__ANNOTATOR__.ai.hist.length))).toBe(0);
 });
 
+test('AI 对话默认携带当前文稿；关闭上下文开关后只保留项目摘要', { timeout: 120000 }, async ({ page }) => {
+  await openApp(page);
+  await connectMockModel(page);
+
+  await page.locator('#aiFab').click();
+  await expect(page.locator('#aiChat')).toBeVisible();
+  await expect(page.locator('#aiCtx')).toBeChecked();
+
+  await page.fill('#aiIn', '总结当前文稿');
+  await page.locator('#aiSend').click();
+  await expect(page.locator('.aiMsg.bot').last()).toContainText('MOCK:', { timeout: 20000 });
+  await page.waitForFunction(n => window.__ANNOTATOR__.ai.hist.length === n, 1, { timeout: 20000 });
+
+  const firstSys = await page.evaluate(() => {
+    const rec = [...window.__ANNOTATOR__.trace.all].reverse().find(r => r.kind === 'chat');
+    return rec.req[0].content;
+  });
+  expect(firstSys).toContain('今天把这一版功能过一遍');
+  expect(firstSys).toContain('【重点标记】');
+  expect(firstSys).toContain('当前页面上下文');
+
+  await page.locator('#aiCtx').uncheck();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('annotator.lm.v1')).includePageContext)).toBe(false);
+
+  await page.fill('#aiIn', '不看文稿再回答');
+  await page.locator('#aiSend').click();
+  await expect(page.locator('.aiMsg.bot').last()).toContainText('MOCK:', { timeout: 20000 });
+  await page.waitForFunction(n => window.__ANNOTATOR__.ai.hist.length === n, 2, { timeout: 20000 });
+
+  const secondSys = await page.evaluate(() => {
+    const rec = [...window.__ANNOTATOR__.trace.all].reverse().find(r => r.kind === 'chat');
+    return rec.req[0].content;
+  });
+  expect(secondSys).not.toContain('今天把这一版功能过一遍');
+  expect(secondSys).not.toContain('当前页面上下文');
+  expect(secondSys).toContain('共 2 个条目');
+});
+
 test('界面语言：内置英文词条，文稿内容不动，切回中文完整还原', async ({ page }) => {
   await openApp(page);
   await page.locator('#btnLang').click();
